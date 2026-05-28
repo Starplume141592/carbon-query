@@ -1,0 +1,11 @@
+# Excel source files (not needed for serving)
+data/*.xlsx
+data2/*.xlsx
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
+.idea/
