@@ -387,10 +387,12 @@
     }
 
     /* Animations */
-    @keyframes fadeIn { from{opacity:0} to{opacity:1} }
-    @keyframes slideUp { from{opacity:0;transform:translateY(16px)} to{opacity:1;transform:translateY(0)} }
-    .anim-fade { animation: fadeIn 0.35s ease-out both; }
-    .anim-slide-up { animation: slideUp 0.4s ease-out both; }
+    @keyframes fadeIn { from{opacity:0.001} to{opacity:1} }
+    @keyframes slideUp { from{opacity:0.001;transform:translateY(16px)} to{opacity:1;transform:translateY(0)} }
+    /* 不用 animation-fill-mode: both —— 延迟期间元素不应停在 opacity:0，
+       否则一旦动画被跳过（截图、打印、reduce-motion、虚拟时间），内容就整块不可见 */
+    .anim-fade { animation: fadeIn 0.3s ease-out; }
+    .anim-slide-up { animation: slideUp 0.35s ease-out; }
     .anim-stagger-1 { animation-delay: 0.05s; }
     .anim-stagger-2 { animation-delay: 0.1s; }
     .anim-stagger-3 { animation-delay: 0.15s; }
@@ -543,6 +545,339 @@
       .form-grid { grid-template-columns: 1fr; }
       .stats-row { grid-template-columns: 1fr; }
     }
+
+    /* ==================================================================
+       以下为 2026-11 改进新增：首页、政策库、预测方法区、交互状态
+       ================================================================== */
+
+    /* --- 通用：button 化的卡片需要清掉全局 button 样式 --- */
+    .nav-item {
+      width: 100%; background: transparent; font-family: inherit;
+      text-align: left; font-size: 0.88rem; line-height: 1.5;
+    }
+    .nav-item:focus-visible,
+    .province-card:focus-visible,
+    .entry-card:focus-visible,
+    .bar-row:focus-visible,
+    .pill:focus-visible,
+    .sort-tab:focus-visible,
+    .btn-primary:focus-visible,
+    .btn-ghost:focus-visible,
+    .btn-link:focus-visible {
+      outline: 2px solid var(--accent-light); outline-offset: 2px;
+    }
+    .province-card {
+      width: 100%; text-align: left; font-family: inherit; font-size: 0.95rem;
+      color: var(--text); display: block;
+    }
+    .province-card .card-name { display: block; }
+    .province-card .card-stats { display: flex; }
+
+    .query-panel-hidden { display: none; }
+
+    /* --- 顶部状态 --- */
+    .header-top { display: flex; gap: 1rem; justify-content: space-between; align-items: flex-start; }
+    .status-chip {
+      flex-shrink: 0; font-size: 0.72rem; padding: 0.32rem 0.7rem; border-radius: 20px;
+      border: 1px solid var(--border); color: var(--text-muted); background: rgba(0,0,0,0.25);
+      white-space: nowrap; font-variant-numeric: tabular-nums;
+    }
+    .status-chip[data-status="error"] { color: #f0a8a8; border-color: rgba(200,80,80,0.4); }
+    .status-chip[data-status="ready"] { color: var(--accent-light); border-color: rgba(61,154,110,0.35); }
+
+    .ok { color: var(--accent-light); }
+    .warn { color: #e8c06a; }
+    .muted { color: var(--text-muted); }
+
+    /* --- 首页 --- */
+    .home-hero {
+      position: relative; overflow: hidden; margin-bottom: 1.5rem;
+      padding: 1.6rem; border-radius: var(--radius);
+      border: 1px solid rgba(61,154,110,0.28);
+      background:
+        radial-gradient(ellipse 70% 120% at 0% 0%, rgba(61,154,110,0.18), transparent 60%),
+        radial-gradient(ellipse 60% 120% at 100% 100%, rgba(91,184,232,0.12), transparent 60%),
+        rgba(0,0,0,0.18);
+      display: flex; flex-wrap: wrap; gap: 1.25rem; align-items: center; justify-content: space-between;
+    }
+    .home-hero .eyebrow {
+      font-size: 0.7rem; letter-spacing: 0.14em; text-transform: uppercase;
+      color: var(--accent-light); margin-bottom: 0.4rem; font-weight: 600;
+    }
+    .home-hero h2 { font-size: 1.35rem; line-height: 1.35; letter-spacing: -0.01em; margin-bottom: 0.5rem; }
+    .home-hero p { color: var(--text-muted); font-size: 0.88rem; max-width: 620px; }
+    .hero-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+
+    .btn-primary, .btn-ghost, .btn-link {
+      width: auto; font-family: inherit; cursor: pointer; border-radius: var(--radius-sm);
+      transition: all 0.15s; font-size: 0.85rem; padding: 0.55rem 0.95rem;
+    }
+    .btn-primary {
+      border: none; color: #04150e; font-weight: 700;
+      background: linear-gradient(135deg, var(--accent-light), var(--accent));
+    }
+    .btn-primary:hover { filter: brightness(1.06); transform: translateY(-1px); }
+    .btn-ghost {
+      border: 1px solid var(--border); background: rgba(0,0,0,0.25); color: var(--text);
+    }
+    .btn-ghost:hover { border-color: var(--accent-dim); color: var(--accent-light); }
+    .btn-ghost.small { font-size: 0.76rem; padding: 0.35rem 0.65rem; }
+    .btn-link {
+      border: 1px solid var(--border); background: transparent; color: var(--accent-light);
+      text-decoration: none; display: inline-flex; align-items: center; gap: 0.25rem;
+      font-size: 0.78rem; padding: 0.35rem 0.65rem;
+    }
+    .btn-link:hover { border-color: var(--accent-dim); background: rgba(61,154,110,0.1); }
+
+    .kpi-row {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 0.85rem; margin-bottom: 1.5rem;
+    }
+    .kpi {
+      padding: 1rem 1.1rem; border-radius: var(--radius-sm); border: 1px solid var(--border);
+      background: rgba(0,0,0,0.22);
+    }
+    .kpi-label { font-size: 0.72rem; color: var(--text-muted); letter-spacing: 0.04em; }
+    .kpi-value { font-size: 1.5rem; font-weight: 700; color: var(--accent-light); font-variant-numeric: tabular-nums; line-height: 1.2; margin-top: 0.2rem; }
+    .kpi-unit { font-size: 0.74rem; color: var(--text-muted); margin-top: 0.15rem; }
+
+    .home-grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: 1.25rem; margin-bottom: 1.5rem; }
+    .home-grid .chart-card { margin: 0; }
+    .home-grid .chart-wrap { height: 280px; }
+
+    .bar-list { display: flex; flex-direction: column; gap: 0.55rem; }
+    .bar-row {
+      width: 100%; display: grid; grid-template-columns: 4.6rem 1fr 4.4rem; align-items: center;
+      gap: 0.6rem; padding: 0.42rem 0.35rem; border: 1px solid transparent; border-radius: 6px;
+      background: transparent; font-family: inherit; cursor: pointer; transition: all 0.15s;
+    }
+    .bar-row:hover { background: rgba(61,154,110,0.08); border-color: rgba(61,154,110,0.22); }
+    .bar-name { font-size: 0.82rem; color: var(--text); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .bar-track { height: 10px; border-radius: 6px; background: rgba(45,58,79,0.45); overflow: hidden; }
+    .bar-fill { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg, var(--accent), var(--accent-light)); }
+    .bar-value { font-size: 0.8rem; color: var(--accent-light); text-align: right; font-variant-numeric: tabular-nums; }
+
+    .home-section { margin-bottom: 1.75rem; }
+    .section-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 0.85rem; }
+    .section-head h3 { font-size: 0.95rem; font-weight: 600; }
+    .link-btn {
+      width: auto; background: none; border: none; color: var(--accent-light);
+      font-size: 0.8rem; cursor: pointer; padding: 0.2rem 0; font-family: inherit;
+    }
+    .link-btn:hover { text-decoration: underline; }
+
+    .timeline { list-style: none; display: flex; flex-direction: column; gap: 0.35rem; }
+    .timeline-item {
+      width: 100%; display: flex; gap: 0.85rem; align-items: flex-start; text-align: left;
+      padding: 0.6rem 0.75rem; border-radius: var(--radius-sm); border: 1px solid transparent;
+      background: rgba(0,0,0,0.16); cursor: pointer; font-family: inherit; transition: all 0.15s;
+    }
+    .timeline-item:hover { border-color: rgba(61,154,110,0.3); background: rgba(61,154,110,0.07); }
+    .timeline-date {
+      flex-shrink: 0; font-size: 0.74rem; color: var(--text-muted);
+      font-variant-numeric: tabular-nums; width: 5.4rem; padding-top: 0.1rem;
+    }
+    .timeline-body { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; }
+    .timeline-body strong { font-size: 0.84rem; font-weight: 600; color: var(--text); }
+    .timeline-meta { font-size: 0.74rem; color: var(--text-muted); }
+
+    .entry-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 0.7rem; }
+    .entry-card {
+      width: 100%; text-align: left; font-family: inherit; cursor: pointer;
+      padding: 0.95rem 1rem; border-radius: var(--radius-sm);
+      border: 1px solid var(--border); background: rgba(0,0,0,0.2);
+      display: flex; flex-direction: column; gap: 0.25rem; transition: all 0.18s;
+    }
+    .entry-card:hover { transform: translateY(-2px); border-color: rgba(61,154,110,0.4); box-shadow: 0 8px 20px rgba(0,0,0,0.32); }
+    .entry-icon { font-size: 1.15rem; }
+    .entry-title { font-size: 0.9rem; font-weight: 600; color: var(--text); }
+    .entry-desc { font-size: 0.76rem; color: var(--text-muted); line-height: 1.5; }
+
+    /* --- 政策库 --- */
+    .policy-toolbar {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem;
+      margin-bottom: 1rem; padding: 0.85rem 1rem; border-radius: var(--radius-sm);
+      border: 1px solid var(--border); background: rgba(0,0,0,0.2);
+    }
+    .policy-search {
+      flex: 1 1 240px; min-width: 180px; font-family: inherit; font-size: 0.86rem;
+      padding: 0.5rem 0.8rem; border-radius: 8px; border: 1px solid var(--border);
+      background: rgba(0,0,0,0.3); color: var(--text); outline: none;
+    }
+    .policy-search:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow); }
+    .switch { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.8rem; color: var(--text-muted); cursor: pointer; user-select: none; margin: 0; font-weight: 400; }
+    .switch input { accent-color: var(--accent); width: 15px; height: 15px; }
+    .toolbar-count { font-size: 0.74rem; color: var(--text-muted); margin-left: auto; }
+
+    .pill-row { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.9rem; }
+    .pill {
+      width: auto; font-family: inherit; font-size: 0.78rem; cursor: pointer;
+      padding: 0.34rem 0.7rem; border-radius: 20px; border: 1px solid var(--border);
+      background: rgba(0,0,0,0.2); color: var(--text-muted); transition: all 0.15s;
+      display: inline-flex; align-items: center; gap: 0.35rem;
+    }
+    .pill:hover { color: var(--text); border-color: var(--accent-dim); }
+    .pill.active { background: rgba(61,154,110,0.16); color: var(--accent-light); border-color: rgba(61,154,110,0.42); font-weight: 600; }
+    .pill .pill-count { font-size: 0.7rem; opacity: 0.75; font-variant-numeric: tabular-nums; }
+    .pill.small { font-size: 0.74rem; padding: 0.26rem 0.55rem; }
+    .province-pills {
+      max-height: 132px; overflow-y: auto; padding: 0.15rem 0.1rem 0.4rem;
+      border-bottom: 1px dashed var(--border); margin-bottom: 1.1rem;
+      scrollbar-width: thin; scrollbar-color: var(--border) transparent;
+    }
+
+    .anchor-card {
+      margin-bottom: 1.25rem; padding: 1.1rem 1.25rem; border-radius: var(--radius-sm);
+      border: 1px solid rgba(232,168,74,0.3);
+      background: linear-gradient(135deg, rgba(232,168,74,0.08), rgba(0,0,0,0.18));
+    }
+    .anchor-head { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; justify-content: space-between; margin-bottom: 0.85rem; }
+    .anchor-head h3 { font-size: 0.95rem; font-weight: 600; }
+    .anchor-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.75rem; margin-bottom: 0.75rem; }
+    .anchor-label { display: block; font-size: 0.7rem; color: var(--text-muted); letter-spacing: 0.04em; }
+    .anchor-value { display: block; font-size: 0.9rem; font-weight: 600; color: #e8c06a; margin-top: 0.1rem; }
+    .anchor-quote {
+      margin: 0.6rem 0; padding: 0.6rem 0.85rem; font-size: 0.82rem; color: var(--text);
+      border-left: 3px solid rgba(232,168,74,0.6); background: rgba(0,0,0,0.22);
+      border-radius: 0 6px 6px 0; line-height: 1.6;
+    }
+    .anchor-quote a { color: var(--accent-light); }
+    .anchor-note { font-size: 0.76rem; color: var(--text-muted); line-height: 1.6; margin-top: 0.35rem; }
+
+    .doc-list { display: flex; flex-direction: column; gap: 0.7rem; }
+    .doc-card {
+      padding: 1rem 1.15rem; border-radius: var(--radius-sm);
+      border: 1px solid var(--border); background: rgba(0,0,0,0.2);
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .doc-card:hover { border-color: rgba(61,154,110,0.3); background: rgba(61,154,110,0.04); }
+    .doc-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.5rem; margin-bottom: 0.4rem; }
+    .doc-head h4 { font-size: 0.92rem; font-weight: 600; flex: 1 1 320px; line-height: 1.45; }
+    .doc-cat {
+      font-size: 0.68rem; padding: 0.14rem 0.45rem; border-radius: 4px; flex-shrink: 0;
+      background: rgba(91,184,232,0.15); color: var(--blue); border: 1px solid rgba(91,184,232,0.3);
+    }
+    .verify { font-size: 0.68rem; padding: 0.14rem 0.45rem; border-radius: 4px; flex-shrink: 0; }
+    .verify.ok { background: rgba(61,154,110,0.16); color: var(--accent-light); border: 1px solid rgba(61,154,110,0.35); }
+    .verify.warn { background: rgba(232,168,74,0.14); color: #e8c06a; border: 1px solid rgba(232,168,74,0.32); }
+    .doc-meta {
+      display: flex; flex-wrap: wrap; gap: 0.35rem 0.9rem; font-size: 0.74rem;
+      color: var(--text-muted); margin-bottom: 0.55rem;
+    }
+    .doc-meta .src.ok { color: var(--accent-light); }
+    .doc-meta .src.warn { color: #e8c06a; }
+    .doc-peak, .doc-derived {
+      font-size: 0.82rem; line-height: 1.65; margin-bottom: 0.3rem; color: var(--text);
+    }
+    .doc-peak span, .doc-derived span {
+      display: inline-block; font-size: 0.68rem; color: var(--text-muted);
+      margin-right: 0.45rem; padding: 0.05rem 0.35rem; border-radius: 3px;
+      background: rgba(255,255,255,0.05);
+    }
+    .doc-derived { color: var(--text-muted); }
+    .doc-goals { margin: 0.45rem 0; font-size: 0.82rem; }
+    .doc-goals summary { cursor: pointer; color: var(--accent-light); font-size: 0.78rem; list-style: none; }
+    .doc-goals summary::-webkit-details-marker { display: none; }
+    .doc-goals summary::before { content: "▸ "; }
+    .doc-goals[open] summary::before { content: "▾ "; }
+    .doc-goals ul { margin: 0.5rem 0 0 1rem; display: flex; flex-direction: column; gap: 0.3rem; color: var(--text-muted); line-height: 1.6; }
+    .doc-summary { font-size: 0.8rem; color: var(--text-muted); line-height: 1.65; margin-top: 0.35rem; }
+    .doc-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.7rem; }
+
+    /* --- 预测方法与图表装饰 --- */
+    .chart-tags { display: inline-flex; flex-wrap: wrap; gap: 0.35rem; margin-left: auto; font-weight: 400; }
+    .chart-tags .tag {
+      font-size: 0.66rem; padding: 0.1rem 0.4rem; border-radius: 3px;
+      border: 1px solid var(--border); color: var(--text-muted);
+    }
+    .chart-tags .tag.solid { border-color: rgba(61,154,110,0.5); color: var(--accent-light); }
+    .chart-tags .tag.dashed { border-color: rgba(232,168,74,0.5); color: #e8c06a; border-style: dashed; }
+    .chart-tags .tag.band { border-color: rgba(232,168,74,0.35); background: rgba(232,168,74,0.1); color: #e8c06a; }
+    .chart-tags .tag.dotted { border-color: rgba(91,184,232,0.5); color: var(--blue); border-style: dotted; }
+    .chart-hint { margin-top: 0.6rem; font-size: 0.74rem; color: var(--text-muted); line-height: 1.6; }
+
+    .method-block {
+      margin: 1.5rem 0; padding: 1.15rem 1.25rem; border-radius: var(--radius-sm);
+      border: 1px solid var(--border); background: rgba(0,0,0,0.2);
+    }
+    .method-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.9rem; }
+    .method-head h3 { font-size: 0.92rem; font-weight: 600; }
+    .method-toggles { display: flex; flex-wrap: wrap; gap: 0.9rem; }
+    .method-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0.4rem 1.25rem; }
+    .method-row { display: flex; justify-content: space-between; gap: 0.75rem; font-size: 0.78rem; padding: 0.32rem 0; border-bottom: 1px dotted var(--border); }
+    .method-key { color: var(--text-muted); flex-shrink: 0; }
+    .method-val { color: var(--text); text-align: right; font-variant-numeric: tabular-nums; }
+    .method-policy { margin-top: 1rem; font-size: 0.82rem; line-height: 1.7; }
+    .method-policy p { margin-bottom: 0.35rem; }
+    .method-policy a { color: var(--accent-light); }
+    .method-detail { margin-top: 0.85rem; font-size: 0.79rem; color: var(--text-muted); }
+    .method-detail summary { cursor: pointer; color: var(--accent-light); list-style: none; }
+    .method-detail summary::-webkit-details-marker { display: none; }
+    .method-detail summary::before { content: "▸ "; }
+    .method-detail[open] summary::before { content: "▾ "; }
+    .method-detail ul { margin: 0.6rem 0 0 1rem; display: flex; flex-direction: column; gap: 0.35rem; line-height: 1.65; }
+
+    .mini-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.85rem; }
+    .mini-card { padding: 0.9rem 1rem; border-radius: var(--radius-sm); border: 1px solid var(--border); background: rgba(0,0,0,0.2); }
+    .mini-title { font-size: 0.78rem; color: var(--text-muted); }
+    .mini-value { font-size: 1.25rem; font-weight: 700; color: var(--blue); font-variant-numeric: tabular-nums; margin-top: 0.15rem; }
+    .mini-note { font-size: 0.72rem; color: var(--text-muted); margin-top: 0.15rem; line-height: 1.5; }
+    .mini-empty { font-size: 0.78rem; color: var(--warn); padding: 0.8rem 0; }
+    .chart-wrap.mini { height: 96px; margin-top: 0.55rem; }
+
+    .banner {
+      padding: 1rem 1.15rem; border-radius: var(--radius-sm); font-size: 0.86rem; line-height: 1.7;
+      border: 1px solid var(--border); background: rgba(0,0,0,0.2);
+    }
+    .banner.error { border-color: rgba(200,80,80,0.35); background: rgba(200,80,80,0.1); color: #f0c0c0; }
+    .banner p { margin: 0.35rem 0; }
+    .banner code { display: inline-block; padding: 0.15rem 0.45rem; background: rgba(0,0,0,0.35); border-radius: 4px; color: var(--accent-light); }
+    .banner .btn-ghost { margin-top: 0.5rem; }
+
+    @media (max-width: 900px) {
+      .home-grid { grid-template-columns: 1fr; }
+      .home-hero { padding: 1.25rem; }
+      .home-hero h2 { font-size: 1.15rem; }
+    }
+    @media (max-width: 768px) {
+      /* 浮动搜索在小屏上会压住标题：改为文档流内的整行搜索 */
+      .float-search {
+        position: static; margin: 0.6rem 0.75rem 0; width: auto;
+        display: flex; box-shadow: none;
+      }
+      .float-search input { width: 100%; }
+      .float-search input:focus { width: 100%; }
+      .sidebar { padding: 0.85rem 0.75rem 0.5rem; }
+      .sidebar-nav { display: block; }
+      .nav-section { flex-direction: row; flex-wrap: wrap; gap: 0.3rem; margin-bottom: 0.45rem; }
+      .nav-section-label { width: 100%; padding: 0 0.1rem 0.2rem; }
+      .nav-item { width: auto; flex: 0 0 auto; padding: 0.4rem 0.6rem; font-size: 0.8rem; }
+      .nav-item .nav-icon { font-size: 0.9rem; }
+      .header-top { flex-direction: column; gap: 0.55rem; }
+      .kpi-value { font-size: 1.3rem; }
+      .method-row { flex-direction: column; gap: 0.1rem; }
+      .method-val { text-align: left; }
+      .timeline-item { flex-direction: column; gap: 0.2rem; }
+      .timeline-date { width: auto; }
+      .chart-tags { margin-left: 0; }
+    }
+    @media (max-width: 560px) {
+      /* 状态信息在头部徽章里已有，小屏隐藏避免与搜索框抢占顶部空间 */
+      .status-chip { display: none; }
+    }
+    @media (max-width: 480px) {
+      .home-hero .hero-actions { width: 100%; }
+      .home-hero .hero-actions > * { flex: 1 1 auto; }
+      .policy-toolbar { padding: 0.7rem; }
+      .toolbar-count { margin-left: 0; width: 100%; }
+      .doc-head h4 { font-size: 0.88rem; }
+      .kpi-row { grid-template-columns: 1fr 1fr; }
+      .entry-grid { grid-template-columns: 1fr; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      * { animation-duration: 0.001ms !important; animation-delay: 0ms !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
+      .province-card:hover, .entry-card:hover, .bar-row:hover { transform: none; }
+    }
   </style>
 </head>
 <body>
@@ -558,12 +893,7 @@
         <div class="title">省级碳排放与能源查询</div>
       </div>
 
-      <div class="nav-section" id="navAnalysis">
-        <div class="nav-section-label">分析</div>
-      </div>
-      <div class="nav-section" id="navForecast">
-        <div class="nav-section-label">预测</div>
-      </div>
+      <nav class="sidebar-nav" id="sidebarNav" aria-label="主导航"></nav>
 
       <div class="sidebar-sep"></div>
 
@@ -579,12 +909,18 @@
     <!-- ===== MAIN CONTENT ===== -->
     <div class="main-content" id="mainContent">
       <header>
-        <h1>省级分部门碳排放与能源查询</h1>
-        <p>基于 CEADs 中国省级分部门二氧化碳排放清单与能源清单，覆盖 30 个省区市，2010–2022 年。支持表格与图表可视化。</p>
+        <div class="header-top">
+          <div>
+            <h1>省级分部门碳排放与能源查询</h1>
+            <p>基于 CEADs 中国省级分部门二氧化碳排放清单与能源清单，覆盖 30 个省区市，2010–2022 年；叠加 30 个省级行政区的碳达峰政策文件。</p>
+          </div>
+          <span class="status-chip" id="dataStatus">正在加载…</span>
+        </div>
         <div class="badge-row">
           <span class="badge">碳排放 · 2010–2022</span>
           <span class="badge energy">能源 · 2010–2022</span>
-          <span class="badge">趋势预测 · 线性回归</span>
+          <span class="badge">政策文件库</span>
+          <span class="badge muted">趋势预测 · 统计 + 政策锚定</span>
         </div>
       </header>
 
@@ -644,16 +980,6 @@
             </select>
           </div>
 
-          <!-- Sort Field (Overview) -->
-          <div id="sortField" class="form-field-hidden">
-            <label for="sortBy">排序方式</label>
-            <select id="sortBy">
-              <option value="emission-desc" selected>碳排放从高到低</option>
-              <option value="emission-asc">碳排放从低到高</option>
-              <option value="name-asc">省份名称 A-Z</option>
-            </select>
-          </div>
-
           <!-- Multi-Province Field (Comparison) -->
           <div id="provinceMultiField" class="form-field-hidden">
             <label>选择省份（2–5 个）</label>
@@ -695,10 +1021,7 @@
           <h2 id="resultTitle">查询结果</h2>
           <span class="result-meta" id="resultMeta">正在加载数据…</span>
         </div>
-        <div class="result-body" id="resultBody">
-          <div class="loading-state">正在读取清单数据</div>
-          <div class="skeleton skeleton-card" style="margin:0 1.5rem"></div>
-          <div class="skeleton skeleton-chart" style="margin:0 1.5rem"></div>
+        <div class="result-body" id="resultBody" aria-live="polite" aria-busy="false">
         </div>
       </section>
 
@@ -733,1150 +1056,19 @@ node scripts/convert_inventory.mjs
     </div>
   </div>
 
+  <script src="assets/forecast-model.js"></script>
+  <script src="assets/app.js"></script>
   <script>
-    /* ---- Data loader: supports both http:// and file:// ---- */
-    function loadJSON(fetchUrl, scriptSrc, globalName) {
-      if (window[globalName]) return Promise.resolve(window[globalName]);
-      return fetch(fetchUrl)
-        .then(res => { if (!res.ok) throw new Error("HTTP " + res.status); return res.json(); })
-        .catch(() => new Promise((resolve, reject) => {
-          const script = document.createElement("script");
-          script.src = scriptSrc;
-          script.onload = () => {
-            const data = window[globalName];
-            if (data) resolve(data);
-            else reject(new Error("Script loaded but " + globalName + " not set"));
-          };
-          script.onerror = () => reject(new Error("无法加载 " + scriptSrc + "。请使用 http://localhost:5173/ 访问。"));
-          document.head.appendChild(script);
-        }));
-    }
-
-    const CHART_COLORS = [
-      "#3d9a6e","#5bb8e8","#e8a84a","#e85d6d","#9b7ddb",
-      "#6b8cae","#56c9a8","#f0a060","#c77dff","#78d4a8",
-      "#ff8fab","#a8d8ea",
-    ];
-
-    const INDUSTRY_CATEGORIES = [
-      { id: "all", label: "全部行业" },{ id: "agriculture", label: "农林牧渔水利" },
-      { id: "mining", label: "采矿业" },{ id: "manufacturing", label: "制造业" },
-      { id: "utilities", label: "电力、热力、燃气及水" },{ id: "construction", label: "建筑业" },
-      { id: "transport", label: "交通运输仓储邮政" },{ id: "trade", label: "批发零售住宿餐饮" },
-      { id: "other_service", label: "其他服务业" },{ id: "residential", label: "居民生活" },
-    ];
-
-    /* ---- Page Registry ---- */
-    const PAGE_REGISTRY = [
-      {
-        id: "overview",
-        label: "省份总览",
-        icon: "\u{1F30D}",
-        navSection: "analysis",
-        panelLabel: "总览条件",
-        submitLabel: "刷新总览",
-        resultTitle: "省份碳排放与能源总览",
-        visibleFields: ["sort"],
-        requiredFields: [],
-        defaultEmptyHTML: () => `<div class="empty-state anim-fade"><div class="empty-icon">🌍</div><p>正在加载省份数据…</p></div>`,
-        validate: () => ({ valid: true }),
-        render(params) { renderProvinceOverview(params); },
-      },
-      {
-        id: "data",
-        label: "数据查询",
-        icon: "\u{1F4CA}",
-        navSection: "analysis",
-        panelLabel: "查询条件",
-        submitLabel: "查询",
-        resultTitle: "查询结果",
-        visibleFields: ["province", "year", "listType", "category", "viewMode"],
-        requiredFields: ["province", "year"],
-        defaultEmptyHTML: () => `<div class="empty-state anim-fade"><div class="empty-icon">📊</div><p>选择条件后点击「查询」</p><p class="empty-hint">选择省份与年份，即可查看碳排放或能源数据</p></div>`,
-        validate(vals) {
-          if (!vals.provinceId) return { valid: false, icon: "📍", message: "请选择省份" };
-          if (!vals.year) return { valid: false, icon: "📅", message: "请选择年份" };
-          return { valid: true };
-        },
-        render(params) { renderDataQuery(params); },
-      },
-      {
-        id: "compare",
-        label: "省份对比",
-        icon: "\u{2696}",
-        navSection: "analysis",
-        panelLabel: "对比条件",
-        submitLabel: "开始对比",
-        resultTitle: "省份对比分析",
-        visibleFields: ["provinceMulti", "year", "category"],
-        requiredFields: ["provinceMulti", "year"],
-        defaultEmptyHTML: () => `<div class="empty-state anim-fade"><div class="empty-icon">⚖️</div><p>选择 2–5 个省份和年份后点击「开始对比」</p><p class="empty-hint">支持碳排放与能源消费的多省份横向对比</p></div>`,
-        validate(vals) {
-          const ids = getSelectedProvinces();
-          if (ids.length < 2) return { valid: false, icon: "📍", message: "请至少选择 2 个省份" };
-          if (ids.length > 5) return { valid: false, message: "最多选择 5 个省份" };
-          if (!vals.year) return { valid: false, icon: "📅", message: "请选择年份" };
-          return { valid: true };
-        },
-        render(params) { renderProvinceComparison(params); },
-      },
-      {
-        id: "industry",
-        label: "行业分析",
-        icon: "\u{1F3ED}",
-        navSection: "analysis",
-        panelLabel: "行业分析条件",
-        submitLabel: "查看排名",
-        resultTitle: "行业碳排放排名",
-        visibleFields: ["category", "year"],
-        requiredFields: ["category", "year"],
-        defaultEmptyHTML: () => `<div class="empty-state anim-fade"><div class="empty-icon">🏭</div><p>选择行业分类和年份后点击「查看排名」</p><p class="empty-hint">将展示该行业在全国各省的碳排放横向排名</p></div>`,
-        validate(vals) {
-          if (!vals.categoryId || vals.categoryId === "all") return { valid: false, icon: "🏭", message: "请选择具体行业分类（非「全部行业」）" };
-          if (!vals.year) return { valid: false, icon: "📅", message: "请选择年份" };
-          return { valid: true };
-        },
-        render(params) { renderIndustryRanking(params); },
-      },
-      {
-        id: "forecast",
-        label: "趋势预测",
-        icon: "\u{1F4C8}",
-        navSection: "forecast",
-        panelLabel: "预测条件",
-        submitLabel: "开始预测",
-        resultTitle: "趋势预测",
-        visibleFields: ["province", "category", "forecastUntil", "forecastScope"],
-        requiredFields: ["province"],
-        defaultEmptyHTML: () => `<div class="empty-state"><div class="empty-icon">📈</div><p>将基于 2010–2022 年历史序列进行线性回归外推，结果以折线图展示</p><p class="empty-hint">支持碳排放与能源消费预测</p></div>`,
-        validate(vals) {
-          if (!vals.provinceId) return { valid: false, icon: "📍", message: "请选择省份" };
-          return { valid: true };
-        },
-        render(params) { renderForecastResult(params.provinceId, params.categoryId, params.forecastUntil, params.forecastScope); },
-      },
-    ];
-
-    /* ---- Field Map ---- */
-    const FIELD_MAP = {
-      province:       { el: document.getElementById("provinceField"),       required: [] },
-      year:           { el: document.getElementById("yearField"),           required: [] },
-      listType:       { el: document.getElementById("listTypeField"),       required: [] },
-      viewMode:       { el: document.getElementById("viewModeField"),       required: [] },
-      category:       { el: document.getElementById("categoryField"),       required: [] },
-      sort:           { el: document.getElementById("sortField"),           required: [] },
-      provinceMulti:  { el: document.getElementById("provinceMultiField"),  required: [] },
-      forecastUntil:  { el: null, required: [] },
-      forecastScope:  { el: null, required: [] },
-    };
-
-    /* ---- DOM refs ---- */
-    const provinceEl = document.getElementById("province");
-    const yearEl = document.getElementById("year");
-    const listTypeEl = document.getElementById("listType");
-    const provinceFieldEl = document.getElementById("provinceField");
-    const yearFieldEl = document.getElementById("yearField");
-    const forecastFieldsEl = document.getElementById("forecastFields");
-    const forecastUntilEl = document.getElementById("forecastUntil");
-    const forecastScopeEl = document.getElementById("forecastScope");
-    const forecastHintEl = document.getElementById("forecastHint");
-    const listTypeFieldEl = document.getElementById("listTypeField");
-    const viewModeFieldEl = document.getElementById("viewModeField");
-    const categoryFieldEl = document.getElementById("categoryField");
-    const industryCategoryEl = document.getElementById("industryCategory");
-    const submitBtn = document.getElementById("submitBtn");
-    const resultTitle = document.getElementById("resultTitle");
-    const resultMeta = document.getElementById("resultMeta");
-    const resultBody = document.getElementById("resultBody");
-    const form = document.getElementById("queryForm");
-    const viewModeEl = document.getElementById("viewMode");
-    const panelLabelEl = document.getElementById("panelLabel");
-    const searchInput = document.getElementById("searchInput");
-    const searchBtn = document.getElementById("searchBtn");
-    const sortFieldEl = document.getElementById("sortField");
-    const sortByEl = document.getElementById("sortBy");
-    const provinceMultiFieldEl = document.getElementById("provinceMultiField");
-    const provinceMultiListEl = document.getElementById("provinceMultiList");
-    const provinceMultiCountEl = document.getElementById("provinceMultiCount");
-    const navAnalysisEl = document.getElementById("navAnalysis");
-    const navForecastEl = document.getElementById("navForecast");
-
-    /* ---- State ---- */
-    let carbon = null;
-    let energy = null;
-    let energyLoading = null;
-    let viewMode = "both";
-    let chartInstances = [];
-    let lastQuery = null;
-    let currentPage = PAGE_REGISTRY[0];
-
-    /* ---- Sidebar Navigation ---- */
-    function buildSidebarNav() {
-      const analysisItems = PAGE_REGISTRY.filter(p => p.navSection === "analysis");
-      const forecastItems = PAGE_REGISTRY.filter(p => p.navSection === "forecast");
-
-      navAnalysisEl.querySelectorAll(".nav-item").forEach(el => el.remove());
-      navForecastEl.querySelectorAll(".nav-item").forEach(el => el.remove());
-
-      analysisItems.forEach(page => {
-        const el = document.createElement("div");
-        el.className = "nav-item" + (page.id === currentPage.id ? " active" : "");
-        el.dataset.pageId = page.id;
-        el.innerHTML = `<span class="nav-icon">${page.icon}</span>${page.label}`;
-        el.addEventListener("click", () => switchToPage(page.id));
-        navAnalysisEl.appendChild(el);
-      });
-
-      forecastItems.forEach(page => {
-        const el = document.createElement("div");
-        el.className = "nav-item" + (page.id === currentPage.id ? " active" : "");
-        el.dataset.pageId = page.id;
-        el.innerHTML = `<span class="nav-icon">${page.icon}</span>${page.label}`;
-        el.addEventListener("click", () => switchToPage(page.id));
-        navForecastEl.appendChild(el);
-      });
-    }
-
-    function switchToPage(pageId) {
-      const page = PAGE_REGISTRY.find(p => p.id === pageId);
-      if (!page || page.id === currentPage.id) return;
-      currentPage = page;
-      destroyCharts();
-      lastQuery = null;
-      configurePanel(page);
-      buildSidebarNav();
-      resultTitle.textContent = page.resultTitle;
-      resultMeta.textContent = "选择条件后点击「" + page.submitLabel + "」";
-      resultBody.innerHTML = page.defaultEmptyHTML();
-      resetMultiSelect();
-    }
-
-    /* ---- Panel Configuration ---- */
-    function configurePanel(page) {
-      for (const [key, entry] of Object.entries(FIELD_MAP)) {
-        if (!entry.el) continue;
-        entry.el.classList.toggle("form-field-hidden", !page.visibleFields.includes(key));
-      }
-      const needForecast = page.visibleFields.includes("forecastUntil") || page.visibleFields.includes("forecastScope");
-      forecastFieldsEl.classList.toggle("form-field-hidden", !needForecast);
-      forecastHintEl.classList.toggle("form-field-hidden", !needForecast);
-
-      provinceEl.required = page.requiredFields.includes("province");
-      yearEl.required = page.requiredFields.includes("year");
-
-      panelLabelEl.textContent = page.panelLabel;
-      submitBtn.textContent = page.submitLabel;
-
-      if (page.id === "forecast") {
-        viewMode = "chart";
-        viewModeEl.querySelectorAll("button").forEach(b => b.classList.toggle("active", b.dataset.view === "chart"));
-      }
-    }
-
-    function readFormValues(page) {
-      const vals = {};
-      if (page.visibleFields.includes("province")) vals.provinceId = provinceEl.value;
-      if (page.visibleFields.includes("year")) vals.year = yearEl.value;
-      if (page.visibleFields.includes("listType")) vals.listType = listTypeEl.value;
-      if (page.visibleFields.includes("category")) vals.categoryId = industryCategoryEl.value;
-      if (page.visibleFields.includes("forecastUntil")) vals.forecastUntil = forecastUntilEl.value || "2030";
-      if (page.visibleFields.includes("forecastScope")) vals.forecastScope = forecastScopeEl.value || "carbon";
-      if (page.visibleFields.includes("sort")) vals.sortBy = sortByEl.value;
-      if (page.visibleFields.includes("provinceMulti")) vals.selectedProvinceIds = getSelectedProvinces();
-      return vals;
-    }
-
-    function getSelectedProvinces() {
-      return [...provinceMultiListEl.querySelectorAll("input[type='checkbox']:checked")].map(cb => cb.value);
-    }
-
-    function resetMultiSelect() {
-      provinceMultiListEl.querySelectorAll("input[type='checkbox']").forEach(cb => cb.checked = false);
-      provinceMultiListEl.querySelectorAll("label").forEach(l => l.classList.remove("selected"));
-      updateMultiCount();
-    }
-
-    function updateMultiCount() {
-      const n = getSelectedProvinces().length;
-      provinceMultiCountEl.textContent = n;
-      provinceMultiListEl.querySelectorAll("label").forEach(l => {
-        l.classList.toggle("locked", !l.classList.contains("selected") && n >= 5);
-      });
-    }
-
-    function populateMultiSelect() {
-      if (!carbon) return;
-      provinceMultiListEl.innerHTML = "";
-      const sorted = Object.values(carbon.provinces).sort((a, b) => a.name.localeCompare(b.name, "zh-CN"));
-      sorted.forEach(p => {
-        const label = document.createElement("label");
-        label.innerHTML = `<input type="checkbox" value="${p.id}" />${p.name}`;
-        label.querySelector("input").addEventListener("change", () => {
-          label.classList.toggle("selected", label.querySelector("input").checked);
-          updateMultiCount();
-        });
-        provinceMultiListEl.appendChild(label);
-      });
-    }
-
-    /* ---- Search ---- */
-    searchBtn.addEventListener("click", () => {
-      const q = searchInput.value.trim();
-      if (!q) return;
-      window.open(`https://cn.bing.com/search?q=${encodeURIComponent(q)}`, "_blank", "noopener");
+    /* Chart.js 来自 CDN；加载失败时给出可见提示，而不是让图表区静默空白 */
+    window.addEventListener("load", function () {
+      if (window.Chart) return;
+      var banner = document.createElement("div");
+      banner.className = "banner error";
+      banner.innerHTML = "<strong>图表库 Chart.js 未能加载</strong><p>请检查网络连通性；离线环境可把 chart.umd.min.js 放到 assets/ 并修改 index.html 的引用。</p>";
+      var body = document.getElementById("resultBody");
+      if (body && body.parentNode) body.parentNode.insertBefore(banner, body);
     });
-    searchInput.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") { searchBtn.click(); }
-    });
-
-    /* ---- View mode toggle ---- */
-    viewModeEl.addEventListener("click", (e) => {
-      const btn = e.target.closest("button[data-view]");
-      if (!btn) return;
-      viewMode = btn.dataset.view;
-      viewModeEl.querySelectorAll("button").forEach(b => b.classList.toggle("active", b === btn));
-      if (lastQuery && currentPage.id === "data") renderLastQuery();
-    });
-
-    industryCategoryEl.addEventListener("change", () => {
-      if (lastQuery) {
-        lastQuery.categoryId = industryCategoryEl.value;
-        renderLastQuery();
-      }
-    });
-
-    sortByEl.addEventListener("change", () => {
-      if (lastQuery && currentPage.id === "overview") {
-        lastQuery.sortBy = sortByEl.value;
-        renderLastQuery();
-      }
-    });
-
-    forecastUntilEl.addEventListener("change", () => {
-      if (lastQuery?.pageId === "forecast") renderLastQuery();
-    });
-    forecastScopeEl.addEventListener("change", () => {
-      if (lastQuery?.pageId === "forecast") renderLastQuery();
-    });
-    /* ---- Regression ---- */
-    function linearRegression(points) {
-      const valid = points.filter(p => p.value != null && !Number.isNaN(p.value));
-      if (valid.length < 2) return null;
-      let sumX = 0, sumY = 0, sumXY = 0, sumXX = 0;
-      const n = valid.length;
-      valid.forEach(({ year, value }) => {
-        sumX += year; sumY += value; sumXY += year * value; sumXX += year * year;
-      });
-      const denom = n * sumXX - sumX * sumX;
-      if (Math.abs(denom) < 1e-12) return null;
-      const b = (n * sumXY - sumX * sumY) / denom;
-      const a = (sumY - b * sumX) / n;
-      return { a, b, predict: (year) => a + b * year, r2: computeR2(valid, (y) => a + b * y) };
-    }
-
-    function computeR2(points, predictFn) {
-      const mean = points.reduce((s, p) => s + p.value, 0) / points.length;
-      let ssTot = 0, ssRes = 0;
-      points.forEach(p => {
-        const pred = predictFn(p.year);
-        ssTot += (p.value - mean) ** 2;
-        ssRes += (p.value - pred) ** 2;
-      });
-      return ssTot < 1e-12 ? 1 : Math.max(0, 1 - ssRes / ssTot);
-    }
-
-    function runForecast(points, untilYear, allowNegative = false) {
-      const sorted = [...points].sort((a, b) => a.year - b.year);
-      const reg = linearRegression(sorted);
-      if (!reg) return null;
-      const historical = sorted.map(p => ({ ...p, isForecast: false }));
-      const lastYear = Math.max(...points.map(p => p.year));
-      const forecast = [];
-      for (let y = lastYear + 1; y <= untilYear; y++) {
-        let v = reg.predict(y);
-        if (!allowNegative && v < 0) v = 0;
-        forecast.push({ year: y, value: Math.round(v * 1e6) / 1e6, isForecast: true });
-      }
-      const lastVal = historical[historical.length - 1]?.value;
-      const endVal = forecast[forecast.length - 1]?.value;
-      const yearsSpan = forecast.length;
-      const cagr = lastVal > 0 && yearsSpan > 0 && endVal != null
-        ? (Math.pow(endVal / lastVal, 1 / yearsSpan) - 1) * 100 : null;
-      return { historical, forecast, regression: reg, cagr };
-    }
-
-    function getCarbonYearlySeries(provinceId, categoryId) {
-      return carbon.meta.years.map(y => {
-        const raw = carbon.byYear[String(y)]?.[provinceId];
-        if (!raw) return null;
-        let value;
-        if (categoryId === "all") value = raw.total;
-        else value = raw.sectors.filter(s => getIndustryCategory(s.name) === categoryId).reduce((sum, s) => sum + s.value, 0);
-        if (value == null || Number.isNaN(value)) return null;
-        return { year: y, value };
-      }).filter(Boolean).sort((a, b) => a.year - b.year);
-    }
-
-    const ENERGY_FORECAST_FUELS = [
-      { id: "Electricity", label: "电力", unit: "亿千瓦时" },
-      { id: "Raw_Coal", label: "原煤", unit: "万吨" },
-      { id: "Natural_Gas", label: "天然气", unit: "亿立方米" },
-      { id: "Gasoline", label: "汽油", unit: "万吨" },
-      { id: "Diesel_Oil", label: "柴油", unit: "万吨" },
-      { id: "Coke", label: "焦炭", unit: "万吨" },
-    ];
-
-    function getEnergyFuelSeries(provinceId, categoryId, fuelId) {
-      if (!energy) return [];
-      return energy.meta.years.map(y => {
-        const raw = energy.byYear[String(y)]?.[provinceId];
-        if (!raw) return null;
-        let value;
-        if (categoryId === "all") {
-          const f = raw.summary?.finalConsumption?.find(x => x.id === fuelId);
-          value = f?.value;
-        } else {
-          value = (raw.sectors || []).filter(s => getIndustryCategory(s.name) === categoryId)
-            .reduce((sum, s) => { const f = s.fuels.find(x => x.id === fuelId); return sum + (f?.value || 0); }, 0);
-        }
-        if (value == null || value < 1e-12) return null;
-        return { year: y, value };
-      }).filter(Boolean).sort((a, b) => a.year - b.year);
-    }
-
-    /* ---- Forecast Charts ---- */
-    function buildForecastChartConfig(hist, fore, label, unit, color) {
-      const all = [...hist.map(p => ({ ...p, kind: "hist" })), ...fore.map(p => ({ ...p, kind: "fore" }))];
-      const labels = all.map(p => String(p.year));
-      const values = all.map(p => p.value);
-      const histLen = hist.length;
-
-      return {
-        type: "line",
-        data: {
-          labels,
-          datasets: [{
-            label, data: values, borderColor: color,
-            backgroundColor: "rgba(61,154,110,0.12)", fill: true, tension: 0.2,
-            pointRadius: all.map(p => p.kind === "fore" ? 6 : 5),
-            pointHoverRadius: 8,
-            pointBackgroundColor: all.map(p => p.kind === "fore" ? "#e8a84a" : color),
-            pointBorderColor: "#0f1419", pointBorderWidth: 2, borderWidth: 2.5,
-            segment: {
-              borderColor: ctx => ctx.p0DataIndex >= histLen - 1 ? "#e8a84a" : color,
-              borderDash: ctx => ctx.p0DataIndex >= histLen - 1 ? [8, 5] : [],
-            },
-          }],
-        },
-        options: {
-          ...chartDefaults(),
-          interaction: { mode: "index", intersect: false },
-          plugins: {
-            ...chartDefaults().plugins,
-            legend: {
-              display: true,
-              labels: {
-                color: "#8b9cb3",
-                generateLabels: () => [
-                  { text: "历史数据（2010–2022）", fillStyle: color, strokeStyle: color },
-                  { text: "预测数据（虚线）", fillStyle: "#e8a84a", strokeStyle: "#e8a84a", lineDash: [8, 5] },
-                ],
-              },
-            },
-            tooltip: {
-              callbacks: {
-                title: items => items[0] ? `${items[0].label} 年` : "",
-                label: ctx => `${ctx.dataIndex >= histLen ? "预测" : "历史"}: ${formatNum(ctx.raw)} ${unit}`,
-              },
-            },
-          },
-          scales: {
-            x: { ticks: { color: "#8b9cb3", maxRotation: 45 }, grid: { color: "rgba(45,58,79,0.4)" }, title: { display: true, text: "年份", color: "#8b9cb3" } },
-            y: { ticks: { color: "#8b9cb3" }, grid: { color: "rgba(45,58,79,0.4)" }, title: { display: true, text: unit, color: "#8b9cb3" } },
-          },
-        },
-      };
-    }
-
-    function buildForecastTable(hist, fore, unit) {
-      const rows = [
-        ...hist.map(p => `<tr><td>${p.year}</td><td class="num">${formatNum(p.value)}</td><td>${unit}</td><td>历史</td></tr>`),
-        ...fore.map(p => `<tr class="row-forecast"><td>${p.year}<span class="forecast-tag">预测</span></td><td class="num">${formatNum(p.value)}</td><td>${unit}</td><td>预测</td></tr>`),
-      ].join("");
-      return `<div class="table-wrap"><table><thead><tr><th>年份</th><th>数值</th><th>单位</th><th>类型</th></tr></thead><tbody>${rows}</tbody></table></div>`;
-    }
-
-    function renderSingleForecastBlock(title, result, unit, chartId, options = {}) {
-      if (!result) return `<p class="unit-note">「${title}」历史数据不足，无法预测。</p>`;
-      const { historical, forecast, regression, cagr } = result;
-      const lastHist = historical[historical.length - 1];
-      const endFore = forecast[forecast.length - 1];
-      const hero = options.hero ? " forecast-chart-hero" : "";
-      return `
-        <p class="section-title">${title}</p>
-        <div class="stats-row">
-          <div class="stat-card"><div class="label">${lastHist.year} 年（历史）</div><div class="value">${formatNum(lastHist.value)}</div><div class="unit">${unit}</div></div>
-          <div class="stat-card"><div class="label">${endFore.year} 年（预测）</div><div class="value" style="color:#e8c06a">${formatNum(endFore.value)}</div><div class="unit">${unit}</div></div>
-          <div class="stat-card"><div class="label">年均变化率</div><div class="value" style="font-size:1.1rem">${cagr != null ? (cagr >= 0 ? "+" : "") + cagr.toFixed(2) + "%" : "—"}</div><div class="unit">预测期内复合增速</div></div>
-          <div class="stat-card"><div class="label">拟合优度 R²</div><div class="value" style="font-size:1.1rem">${regression.r2 != null ? regression.r2.toFixed(3) : "—"}</div><div class="unit">线性回归</div></div>
-        </div>
-        <div class="chart-section forecast-line-chart${hero}">
-          <div class="chart-card"><h3>历史与预测折线图 <span class="forecast-tag">实线·历史</span> <span class="forecast-tag">虚线·预测</span></h3><div class="chart-wrap"><canvas id="${chartId}"></canvas></div></div>
-        </div>
-        <div class="table-section${visibilityClass("table")}">${buildForecastTable(historical, forecast, unit)}</div>`;
-    }
-
-    function renderForecastCharts(blocks) {
-      blocks.forEach(({ chartId, hist, fore, label, unit, color }) => {
-        makeChart(chartId, buildForecastChartConfig(hist, fore, label, unit, color));
-      });
-    }
-
-    async function renderForecastResult(provinceId, categoryId, forecastUntil, scope) {
-      const provinceName = carbon.provinces[provinceId]?.name || "";
-      const catLabel = categoryId !== "all" ? getCategoryLabel(categoryId) : "全部行业";
-      const until = parseInt(forecastUntil, 10);
-      resultTitle.textContent = "趋势预测";
-      resultMeta.textContent = `${provinceName} · ${catLabel} · 预测至 ${until} 年 · 线性回归`;
-
-      if (scope === "energy" || scope === "both") {
-        resultBody.innerHTML = '<div class="loading-state">正在加载能源数据</div><div class="skeleton skeleton-card"></div><div class="skeleton skeleton-chart"></div>';
-        await ensureEnergy();
-      }
-
-      const blocks = [], sections = [];
-
-      if (scope === "carbon" || scope === "both") {
-        const points = getCarbonYearlySeries(provinceId, categoryId);
-        const result = runForecast(points, until, false);
-        const title = categoryId === "all" ? "二氧化碳排放总量" : `${catLabel} · 碳排放`;
-        const chartId = "chartForecast_carbon";
-        sections.push({
-          html: renderSingleForecastBlock(title, result, "Mt CO₂", chartId, { hero: scope === "carbon" }),
-          block: result ? { chartId, hist: result.historical, fore: result.forecast, label: title, unit: "Mt CO₂", color: "#3d9a6e" } : null,
-        });
-      }
-
-      if (scope === "energy" || scope === "both") {
-        const energySections = [];
-        ENERGY_FORECAST_FUELS.forEach(fuel => {
-          const points = getEnergyFuelSeries(provinceId, categoryId, fuel.id);
-          const result = runForecast(points, until, false);
-          const title = categoryId === "all" ? `终端消费 · ${fuel.label}` : `${catLabel} · ${fuel.label}`;
-          const chartId = "chartForecast_" + fuel.id;
-          energySections.push({
-            html: renderSingleForecastBlock(title, result, fuel.unit, chartId),
-            block: result ? { chartId, hist: result.historical, fore: result.forecast, label: title, unit: fuel.unit, color: "#5bb8e8" } : null,
-          });
-        });
-        if (energySections.length > 1)
-          sections.push({ html: `<p class="section-title">能源消费预测折线图</p><div class="forecast-chart-grid">${energySections.map(s => s.html).join("")}</div>`, blocksFrom: energySections });
-        else if (energySections.length === 1)
-          sections.push(energySections[0]);
-      }
-
-      let html = sections.map(s => s.html).join("");
-      sections.forEach(s => { if (s.block) blocks.push(s.block); if (s.blocksFrom) s.blocksFrom.forEach(es => { if (es.block) blocks.push(es.block); }); });
-
-      if (!html.trim()) { resultBody.innerHTML = '<div class="no-data">无法生成预测，请检查所选省份是否有足够历史数据</div>'; return; }
-
-      html = `<p class="section-title" style="margin-top:0">预测折线图总览</p><p class="unit-note" style="margin-top:0;margin-bottom:1rem;border-left-color:#e8a84a">绿色实线为 2010–2022 年历史值，橙色虚线为线性回归预测值；悬停可查看各年数值。</p>` + html;
-      html += `<p class="unit-note">预测方法：最小二乘线性回归，对 2010–2022 年年度序列外推至 ${until} 年；负值预测已截断为 0。本功能为参考性分析，不构成政策或学术预测结论。</p>`;
-      resultBody.innerHTML = html;
-
-      requestAnimationFrame(() => { requestAnimationFrame(() => renderForecastCharts(blocks)); });
-      smoothScrollToResults();
-      requestAnimationFrame(() => { requestAnimationFrame(() => observeNewElements()); });
-    }
-
-    /* ---- Helpers ---- */
-    function getCategoryLabel(categoryId) {
-      return INDUSTRY_CATEGORIES.find(c => c.id === categoryId)?.label || "";
-    }
-
-    function getIndustryCategory(sectorName) {
-      const n = sectorName || "";
-      if (/Farming|Forestry|Animal|Fishery|Water Conservancy/i.test(n)) return "agriculture";
-      if (/Mining|Dressing|Extraction|Logging|Transport of Wood/i.test(n)) return "mining";
-      if (n === "Construction") return "construction";
-      if (/Electric Power|Steam|Hot Water|Supply of Gas|Tap Water|Gas Production/i.test(n)) return "utilities";
-      if (/Transportation|Transport, Storage|Postal|Telecommunication/i.test(n)) return "transport";
-      if (/Wholesale|Retail Trade|Catering/i.test(n)) return "trade";
-      if (n === "Urban" || n === "Rural") return "residential";
-      if (n === "Others" || n === "Other") return "other_service";
-      if (/Processing|Production|Manufacturing|Industry|Products|Smelting|Machinery|Equipment|Chemical|Textile|Garments|Leather|Timber|Furniture|Papermaking|Printing|Cultural|Rubber|Plastic|Metal|Scrap|Beverage|Tobacco|Fiber|Pharmaceutical|Coking/i.test(n)) return "manufacturing";
-      return "other_service";
-    }
-
-    function filterCarbonRecord(raw, categoryId) {
-      if (!raw) return null;
-      if (categoryId === "all") return { sectors: [...raw.sectors].sort((a, b) => b.value - a.value), total: raw.total, provinceTotal: raw.total };
-      const sectors = raw.sectors.filter(s => getIndustryCategory(s.name) === categoryId).sort((a, b) => b.value - a.value);
-      const total = Math.round(sectors.reduce((sum, s) => sum + s.value, 0) * 1e6) / 1e6;
-      return { sectors, total, provinceTotal: raw.total };
-    }
-
-    function filterEnergyRecord(raw, categoryId) {
-      if (!raw) return null;
-      if (categoryId === "all") return { summary: raw.summary, sectors: raw.sectors ? [...raw.sectors] : [], isFiltered: false };
-      const sectors = (raw.sectors || []).filter(s => getIndustryCategory(s.name) === categoryId);
-      return { summary: raw.summary, sectors, isFiltered: true };
-    }
-
-    function buildMeta(provinceName, year, listType, categoryId) {
-      const listLabel = listType === "carbon" ? "碳排放清单" : "能源清单";
-      const catPart = categoryId !== "all" ? ` · ${getCategoryLabel(categoryId)}` : "";
-      return `${provinceName} · ${year} 年 · ${listLabel}${catPart}`;
-    }
-
-    function destroyCharts() {
-      chartInstances.forEach(c => c.destroy());
-      chartInstances = [];
-    }
-
-    function formatNum(n) {
-      if (n == null || Number.isNaN(n)) return "—";
-      return Number(n).toLocaleString("zh-CN", { maximumFractionDigits: 4 });
-    }
-
-    function getYears() {
-      if (!carbon) return [];
-      const years = new Set(carbon.meta.years.map(String));
-      if (energy) energy.meta.years.forEach(y => years.add(String(y)));
-      return [...years].sort();
-    }
-
-    function initSelectors(isEnergyReady) {
-      const prevProvince = provinceEl.value;
-      const provinces = Object.values(carbon.provinces).sort((a, b) => a.name.localeCompare(b.name, "zh-CN"));
-      provinceEl.innerHTML = '<option value="">请选择</option>' + provinces.map(p => `<option value="${p.id}">${p.name}</option>`).join("");
-      if (prevProvince && carbon.provinces[prevProvince]) provinceEl.value = prevProvince;
-      provinceEl.disabled = false;
-      const prevYear = yearEl.value;
-      const years = getYears();
-      yearEl.innerHTML = years.slice().reverse().map(y => `<option value="${y}">${y} 年</option>`).join("");
-      if (prevYear && years.includes(Number(prevYear))) yearEl.value = prevYear;
-      yearEl.disabled = false;
-      submitBtn.disabled = false;
-      if (!lastQuery) {
-        const energyNote = energy ? "碳排放 + 能源" : "碳排放（能源后台加载中）";
-        resultMeta.textContent = `已加载 ${provinces.length} 省 · ${years[0]}–${years.at(-1)} · ${energyNote}`;
-      }
-      if (!isEnergyReady) {
-        resultBody.innerHTML = currentPage.defaultEmptyHTML();
-      }
-      buildSidebarNav();
-      populateMultiSelect();
-      configurePanel(currentPage);
-    }
-
-    async function ensureEnergy() {
-      if (energy) return energy;
-      if (energyLoading) return energyLoading;
-      energyLoading = loadJSON("data/energy-inventory.json", "data/energy-inventory.js", "__ENERGY__")
-        .then(data => {
-          energy = data;
-          if (carbon) {
-            initSelectors(true);
-            if (currentPage.id === "overview" && lastQuery) renderProvinceOverview(lastQuery);
-          }
-          return data;
-        })
-        .finally(() => { energyLoading = null; });
-      return energyLoading;
-    }
-
-    function chartDefaults() {
-      return {
-        responsive: true, maintainAspectRatio: false,
-        plugins: { legend: { labels: { color: "#8b9cb3", font: { family: "'PingFang SC','Microsoft YaHei',sans-serif" } } } },
-        scales: { x: { ticks: { color: "#8b9cb3" }, grid: { color: "rgba(45,58,79,0.4)" } }, y: { ticks: { color: "#8b9cb3" }, grid: { color: "rgba(45,58,79,0.4)" } } },
-      };
-    }
-
-    function makeChart(canvasId, config) {
-      const canvas = document.getElementById(canvasId);
-      if (!canvas) return;
-      const chart = new Chart(canvas, config);
-      chartInstances.push(chart);
-    }
-
-    function visibilityClass(section) {
-      if (viewMode === "both") return "";
-      if (viewMode === section) return "";
-      return " hidden";
-    }
-
-    /* ---- Carbon Charts ---- */
-    function renderCarbonCharts(record, provinceId, year, categoryId) {
-      const top = record.sectors.slice(0, 12);
-      makeChart("chartCarbonBar", {
-        type: "bar", data: { labels: top.map(s => s.nameZh), datasets: [{ label: "排放量 (Mt CO₂)", data: top.map(s => s.value), backgroundColor: CHART_COLORS.map((c, i) => c + (i < 3 ? "cc" : "99")), borderRadius: 4 }] },
-        options: { ...chartDefaults(), indexAxis: "y", plugins: { ...chartDefaults().plugins, legend: { display: false } } },
-      });
-      const pieTop = record.sectors.slice(0, 8);
-      const pieSum = pieTop.reduce((s, x) => s + x.value, 0);
-      const pieLabels = pieTop.map(s => s.nameZh);
-      const pieData = pieTop.map(s => s.value);
-      const other = (record.total || 0) - pieSum;
-      if (other > 0.01 && pieTop.length < record.sectors.length) { pieLabels.push("本分类其他部门"); pieData.push(other); }
-      makeChart("chartCarbonPie", {
-        type: "doughnut", data: { labels: pieLabels, datasets: [{ data: pieData, backgroundColor: CHART_COLORS, borderWidth: 0 }] },
-        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "right", labels: { color: "#8b9cb3", boxWidth: 12, font: { size: 11 } } } } },
-      });
-      const trendYears = carbon.meta.years.filter(y => carbon.byYear[String(y)]?.[provinceId]);
-      const trendData = trendYears.map(y => {
-        const raw = carbon.byYear[String(y)][provinceId];
-        if (categoryId === "all") return raw.total;
-        return raw.sectors.filter(s => getIndustryCategory(s.name) === categoryId).reduce((sum, s) => sum + s.value, 0);
-      });
-      makeChart("chartCarbonTrend", {
-        type: "line", data: { labels: trendYears.map(String), datasets: [{ label: categoryId === "all" ? "全省排放总量 (Mt CO₂)" : `${getCategoryLabel(categoryId)}排放 (Mt CO₂)`, data: trendData, borderColor: "#3d9a6e", backgroundColor: "rgba(61,154,110,0.15)", fill: true, tension: 0.3, pointRadius: 4, pointHoverRadius: 6 }] },
-        options: { ...chartDefaults(), plugins: { ...chartDefaults().plugins, legend: { display: false } } },
-      });
-    }
-
-    /* ---- Energy Charts ---- */
-    function renderEnergyCharts(record, showProvinceSummary) {
-      if (showProvinceSummary) {
-        const fuels = (record.summary?.finalConsumption || []).filter(f => f.value > 0);
-        makeChart("chartEnergyFuel", {
-          type: "bar", data: { labels: fuels.map(f => f.nameZh), datasets: [{ label: "终端消费量", data: fuels.map(f => f.value), backgroundColor: CHART_COLORS, borderRadius: 6 }] },
-          options: { ...chartDefaults(), plugins: { ...chartDefaults().plugins, legend: { display: false }, tooltip: { callbacks: { afterLabel: ctx => { const f = fuels[ctx.dataIndex]; return f ? `单位: ${f.unitZh || f.unit}` : ""; } } } } },
-        });
-      }
-      const elecKey = "Electricity";
-      const sectorsWithElec = record.sectors.map(s => { const e = s.fuels.find(f => f.id === elecKey); return { name: s.nameZh, value: e?.value || 0 }; }).filter(s => s.value > 0).sort((a, b) => b.value - a.value).slice(0, 12);
-      if (sectorsWithElec.length) {
-        makeChart("chartEnergySector", {
-          type: "bar", data: { labels: sectorsWithElec.map(s => s.name), datasets: [{ label: "电力消费 (亿千瓦时)", data: sectorsWithElec.map(s => s.value), backgroundColor: "#5bb8e8cc", borderRadius: 4 }] },
-          options: { ...chartDefaults(), indexAxis: "y", plugins: { ...chartDefaults().plugins, legend: { display: false } } },
-        });
-      }
-    }
-
-    function renderFuelTable(fuels, title) {
-      if (!fuels?.length) return "";
-      return `<p class="section-title">${title}</p><div class="table-wrap"><table><thead><tr><th>能源品种</th><th>消费量</th><th>单位</th></tr></thead><tbody>${fuels.map(f => `<tr><td>${f.nameZh}</td><td class="num">${formatNum(f.value)}</td><td>${f.unitZh || f.unit}</td></tr>`).join("")}</tbody></table></div>`;
-    }
-
-    function buildCarbonTable(record, unit, categoryId) {
-      const rows = record.sectors.map(s => `<tr><td>${s.nameZh}</td><td class="num">${formatNum(s.value)}</td></tr>`).join("");
-      const provinceRow = categoryId !== "all" && record.provinceTotal != null ? `<tr><td>全省二氧化碳排放总量</td><td class="num">${formatNum(record.provinceTotal)}</td></tr>` : "";
-      const totalLabel = categoryId === "all" ? "二氧化碳排放总量" : `${getCategoryLabel(categoryId)}排放合计`;
-      return `<p class="section-title">排放总量</p><div class="table-wrap"><table><thead><tr><th>指标</th><th>数值（${unit}）</th></tr></thead><tbody><tr><td>${totalLabel}</td><td class="num">${formatNum(record.total)}</td></tr>${provinceRow}</tbody></table></div><p class="section-title">分部门排放</p><div class="table-wrap"><table><thead><tr><th>部门</th><th>排放量（${unit}）</th></tr></thead><tbody>${rows}</tbody></table></div>`;
-    }
-
-    function getFuelColsForSectors(sectors, summaryFuels) {
-      const activeIds = new Set();
-      sectors.forEach(s => s.fuels.forEach(f => { if (Math.abs(f.value) >= 1e-12) activeIds.add(f.id); }));
-      return (summaryFuels || []).filter(f => activeIds.has(f.id));
-    }
-
-    function buildEnergyTable(record, isFiltered) {
-      const summaryBlock = isFiltered
-        ? `<p class="unit-note" style="margin-top:0;margin-bottom:1rem">已按行业分类筛选：下表仅含该分类部门；终端消费总量为全省全口径，仅供参考。</p>`
-        : `${renderFuelTable(record.summary?.finalConsumption, "终端消费总量")}${renderFuelTable(record.summary?.totalConsumption, "消费总量")}`;
-      const summary = record.summary?.finalConsumption || [];
-      const fuelCols = isFiltered ? getFuelColsForSectors(record.sectors, summary) : summary.filter(f => f.value > 0);
-      let sectorHtml = "";
-      if (record.sectors?.length && fuelCols.length) {
-        const headerCells = fuelCols.map(f => `<th>${f.nameZh}</th>`).join("");
-        const bodyRows = record.sectors.map(s => {
-          const map = Object.fromEntries(s.fuels.map(f => [f.id, f.value]));
-          const cells = fuelCols.map(f => { const v = map[f.id]; return `<td class="num">${v != null && Math.abs(v) >= 1e-12 ? formatNum(v) : "—"}</td>`; }).join("");
-          return `<tr><td>${s.nameZh}</td>${cells}</tr>`;
-        }).join("");
-        sectorHtml = `<p class="section-title">分部门能源消费</p><div class="table-wrap"><table><thead><tr><th>部门</th>${headerCells}</tr></thead><tbody>${bodyRows}</tbody></table></div>`;
-      }
-      const detailsHtml = record.sectors?.map(s => {
-        const rows = s.fuels.map(f => `<tr><td>${f.nameZh}</td><td class="num">${formatNum(f.value)}</td><td>${f.unitZh || f.unit}</td></tr>`).join("");
-        return `<details class="fuel-detail"><summary>${s.nameZh}（${s.fuels.length} 项）</summary><table><thead><tr><th>品种</th><th>消费量</th><th>单位</th></tr></thead><tbody>${rows}</tbody></table></details>`;
-      }).join("");
-      return `${summaryBlock}${sectorHtml}<p class="section-title">分部门明细</p>${detailsHtml || ""}`;
-    }
-
-    /* ---- Render functions ---- */
-    function renderCarbonResult(record, meta, provinceId, year, categoryId) {
-      const unit = carbon.meta.unitZh || carbon.meta.unit;
-      resultTitle.textContent = "碳排放清单";
-      resultMeta.textContent = meta;
-      const sectorCount = record.sectors.length;
-      const topSector = record.sectors[0];
-      const categoryFiltered = categoryId !== "all";
-      resultBody.innerHTML = `
-        <div class="stats-row">
-          <div class="stat-card"><div class="label">${categoryFiltered ? getCategoryLabel(categoryId) + "排放" : "排放总量"}</div><div class="value">${formatNum(record.total)}</div><div class="unit">${unit}</div></div>
-          ${categoryFiltered && record.provinceTotal != null ? `<div class="stat-card"><div class="label">全省排放总量</div><div class="value">${formatNum(record.provinceTotal)}</div><div class="unit">${unit}</div></div>` : ""}
-          <div class="stat-card"><div class="label">${categoryFiltered ? "分类内部门数" : "非零部门数"}</div><div class="value">${sectorCount}</div><div class="unit">个行业部门</div></div>
-          ${topSector ? `<div class="stat-card"><div class="label">最大排放部门</div><div class="value" style="font-size:1rem">${topSector.nameZh}</div><div class="unit">${formatNum(topSector.value)} ${unit}</div></div>` : ""}
-        </div>
-        <div class="chart-section${visibilityClass("chart")}">
-          <div class="chart-grid">
-            <div class="chart-card"><h3>分部门排放 Top 12（横向条形图）</h3><div class="chart-wrap tall"><canvas id="chartCarbonBar"></canvas></div></div>
-            <div class="chart-card"><h3>排放结构（环形图）</h3><div class="chart-wrap"><canvas id="chartCarbonPie"></canvas></div></div>
-            <div class="chart-card" style="grid-column:1/-1"><h3>历年趋势（${carbon.provinces[provinceId]?.name || ""}${categoryFiltered ? " · " + getCategoryLabel(categoryId) : ""}）</h3><div class="chart-wrap"><canvas id="chartCarbonTrend"></canvas></div></div>
-          </div>
-        </div>
-        <div class="table-section${visibilityClass("table")}">${buildCarbonTable(record, unit, categoryId)}</div>
-        <p class="unit-note">数据口径：CEADs 省级分部门 CO₂ 清单。行业分类按国民经济行业大类归并，图表仅展示非零部门。</p>`;
-      if (viewMode !== "table") requestAnimationFrame(() => renderCarbonCharts(record, provinceId, year, categoryId));
-      smoothScrollToResults();
-      requestAnimationFrame(() => { requestAnimationFrame(() => observeNewElements()); });
-    }
-
-    function renderEnergyResult(record, meta, categoryId) {
-      resultTitle.textContent = "能源清单";
-      resultMeta.textContent = meta;
-      const fuels = record.summary?.finalConsumption || [];
-      const fuelCount = fuels.filter(f => f.value > 0).length;
-      const topFuel = [...fuels].sort((a, b) => b.value - a.value)[0];
-      const showProvinceSummary = !record.isFiltered;
-      resultBody.innerHTML = `
-        <div class="stats-row">
-          ${showProvinceSummary ? `<div class="stat-card"><div class="label">能源品种（终端）</div><div class="value">${fuelCount}</div><div class="unit">类非零品种</div></div>` : `<div class="stat-card"><div class="label">行业分类</div><div class="value" style="font-size:1rem">${getCategoryLabel(categoryId)}</div><div class="unit">已筛选</div></div>`}
-          <div class="stat-card"><div class="label">${record.isFiltered ? "分类内部门数" : "行业部门"}</div><div class="value">${record.sectors?.length || 0}</div><div class="unit">个非零部门</div></div>
-          ${showProvinceSummary && topFuel ? `<div class="stat-card"><div class="label">最大终端消费品种</div><div class="value" style="font-size:1rem">${topFuel.nameZh}</div><div class="unit">${formatNum(topFuel.value)} ${topFuel.unitZh || topFuel.unit}</div></div>` : ""}
-        </div>
-        <div class="chart-section${visibilityClass("chart")}">
-          <div class="chart-grid">
-            ${showProvinceSummary ? `<div class="chart-card"><h3>终端消费分品种（全省）</h3><div class="chart-wrap tall"><canvas id="chartEnergyFuel"></canvas></div></div>` : ""}
-            <div class="chart-card" style="${showProvinceSummary ? "" : "grid-column:1/-1"}"><h3>分部门电力消费 Top 12（亿千瓦时）${record.isFiltered ? " · " + getCategoryLabel(categoryId) : ""}</h3><div class="chart-wrap tall"><canvas id="chartEnergySector"></canvas></div></div>
-          </div>
-        </div>
-        <div class="table-section${visibilityClass("table")}">${buildEnergyTable(record, record.isFiltered)}</div>
-        <p class="unit-note">数据口径：CEADs 省级能源清单。行业分类按国民经济行业大类归并。</p>`;
-      if (viewMode !== "table") requestAnimationFrame(() => renderEnergyCharts(record, showProvinceSummary));
-      smoothScrollToResults();
-      requestAnimationFrame(() => { requestAnimationFrame(() => observeNewElements()); });
-    }
-
-    /* ---- Utils ---- */
-    function smoothScrollToResults() {
-      const panel = document.querySelector(".result-panel");
-      if (panel) panel.scrollIntoView({ behavior: "smooth", block: "start" });
-    }
-
-    const revealObserver = new IntersectionObserver(entries => {
-      entries.forEach(entry => {
-        if (entry.isIntersecting) { entry.target.classList.add("anim-visible"); revealObserver.unobserve(entry.target); }
-      });
-    }, { threshold: 0.1 });
-
-    function observeNewElements() {
-      document.querySelectorAll(".stat-card:not(.anim-visible), .chart-card:not(.anim-visible)")
-        .forEach(el => { el.classList.add("reveal"); revealObserver.observe(el); });
-    }
-
-    /* ---- Query dispatching ---- */
-    function renderLastQuery() {
-      if (!lastQuery) return;
-      destroyCharts();
-      const page = PAGE_REGISTRY.find(p => p.id === lastQuery.pageId);
-      if (!page) return;
-      const refreshed = readFormValues(page);
-      Object.assign(lastQuery, refreshed);
-      page.render(lastQuery);
-    }
-
-    function renderNoData(meta) {
-      destroyCharts();
-      lastQuery = null;
-      resultTitle.textContent = "无数据";
-      resultMeta.textContent = meta;
-      resultBody.innerHTML = '<div class="no-data">无</div>';
-    }
-
-    /* ---- Data Query Renderer ---- */
-    async function renderDataQuery(params) {
-      const { provinceId, year, listType, categoryId } = params;
-      const provinceName = carbon.provinces[provinceId]?.name || "";
-      const meta = buildMeta(provinceName, year, listType, categoryId);
-      resultTitle.textContent = currentPage.resultTitle;
-      resultMeta.textContent = meta;
-
-      if (listType === "energy") {
-        if (!energy) {
-          resultBody.innerHTML = '<div class="loading-state">正在加载能源数据</div><div class="skeleton skeleton-card"></div><div class="skeleton skeleton-chart"></div>';
-          try { await ensureEnergy(); } catch (err) { showLoadError(err, "data/energy-inventory.json"); return; }
-        }
-        const rawRecord = energy.byYear[year]?.[provinceId];
-        if (!rawRecord) { renderNoData(meta); return; }
-        const record = filterEnergyRecord(rawRecord, categoryId);
-        if (!record?.sectors.length) {
-          resultBody.innerHTML = `<div class="no-data">「${getCategoryLabel(categoryId)}」下暂无能源数据</div>`;
-          return;
-        }
-        renderEnergyResult(record, meta, categoryId);
-        return;
-      }
-
-      const rawRecord = carbon.byYear[year]?.[provinceId];
-      if (!rawRecord || (!rawRecord.sectors?.length && rawRecord.total == null)) {
-        renderNoData(meta); return;
-      }
-      const record = filterCarbonRecord(rawRecord, categoryId);
-      if (!record?.sectors.length) {
-        resultBody.innerHTML = `<div class="no-data">「${getCategoryLabel(categoryId)}」下暂无排放数据</div>`;
-        return;
-      }
-      renderCarbonResult(record, meta, provinceId, year, categoryId);
-    }
-
-    async function handleQuery(e) {
-      e.preventDefault();
-      if (!carbon) return;
-
-      const page = currentPage;
-      const vals = readFormValues(page);
-      const validation = page.validate(vals);
-      if (!validation.valid) {
-        destroyCharts();
-        lastQuery = null;
-        resultBody.innerHTML = `<div class="empty-state anim-fade"><div class="empty-icon">${validation.icon || '⚠️'}</div><p>${validation.message}</p></div>`;
-        return;
-      }
-
-      destroyCharts();
-
-      if (page.id === "forecast") {
-        viewMode = "chart";
-        viewModeEl.querySelectorAll("button").forEach(b => b.classList.toggle("active", b.dataset.view === "chart"));
-      }
-
-      if (page.id === "data" && vals.listType === "energy") {
-        resultBody.innerHTML = '<div class="loading-state">正在加载能源数据</div><div class="skeleton skeleton-card"></div><div class="skeleton skeleton-chart"></div>';
-        try { await ensureEnergy(); } catch (err) { showLoadError(err, "data/energy-inventory.json"); return; }
-      }
-
-      lastQuery = { pageId: page.id, ...vals };
-      await page.render(lastQuery);
-    }
-
-    /* ---- Province Overview Renderer ---- */
-    function renderProvinceOverview(params) {
-      const { sortBy } = params;
-      const years = getYears();
-      const latestYear = years.length ? years[years.length - 1] : "2022";
-      const yearRecord = carbon.byYear[String(latestYear)];
-
-      if (!yearRecord) {
-        resultTitle.textContent = "省份碳排放与能源总览";
-        resultMeta.textContent = "暂无数据";
-        resultBody.innerHTML = '<div class="no-data">暂无数据</div>';
-        return;
-      }
-
-      resultTitle.textContent = "省份碳排放与能源总览";
-      resultMeta.textContent = `${latestYear} 年 · ${Object.keys(carbon.provinces).length} 个省区市`;
-
-      let cards = Object.entries(carbon.provinces).map(([id, info]) => {
-        const record = yearRecord[id];
-        let carbonTotal = null, topFuelName = null, topFuelVal = null;
-        if (record) carbonTotal = record.total;
-        if (energy?.byYear?.[String(latestYear)]?.[id]?.summary?.finalConsumption) {
-          const fuels = energy.byYear[String(latestYear)][id].summary.finalConsumption.filter(f => f.value > 0);
-          if (fuels.length) {
-            const top = fuels.reduce((a, b) => b.value > a.value ? b : a);
-            topFuelName = top.nameZh;
-            topFuelVal = top.value;
-          }
-        }
-        return { id, name: info.name, carbonTotal, topFuelName, topFuelVal };
-      });
-
-      if (sortBy === "emission-desc") cards.sort((a, b) => (b.carbonTotal || 0) - (a.carbonTotal || 0));
-      else if (sortBy === "emission-asc") cards.sort((a, b) => (a.carbonTotal || 0) - (b.carbonTotal || 0));
-      else if (sortBy === "name-asc") cards.sort((a, b) => a.name.localeCompare(b.name, "zh-CN"));
-
-      const rankClass = (i) => i === 0 ? " top" : i === 1 ? " top2" : i === 2 ? " top3" : "";
-
-      const html = `<div class="overview-controls">
-        <span class="result-meta">${latestYear} 年 · ${cards.length} 个省区市 · 点击卡片查看详情</span>
-        <div class="sort-tabs" id="sortTabs">
-          <button class="sort-tab${sortBy === "emission-desc" ? " active" : ""}" data-sort="emission-desc">碳排↓</button>
-          <button class="sort-tab${sortBy === "emission-asc" ? " active" : ""}" data-sort="emission-asc">碳排↑</button>
-          <button class="sort-tab${sortBy === "name-asc" ? " active" : ""}" data-sort="name-asc">名称</button>
-        </div>
-      </div>
-      <div class="province-cards">${cards.map((c, i) => `
-        <div class="province-card anim-fade" data-province="${c.id}" style="animation-delay:${Math.min(i * 0.02, 0.6)}s">
-          <span class="card-rank${rankClass(i)}">${i + 1}</span>
-          <div class="card-name">${c.name}</div>
-          <div class="card-stats">
-            <div class="card-stat"><span class="card-stat-label">碳排放</span><span class="card-stat-value">${c.carbonTotal != null ? formatNum(c.carbonTotal) + " Mt" : "—"}</span></div>
-            <div class="card-stat"><span class="card-stat-label">最大能源品种</span><span class="card-stat-value energy">${c.topFuelName || (energy ? "—" : "加载中…")}</span></div>
-          </div>
-        </div>`).join("")}</div>
-      <p class="unit-note">数据来源：CEADs 中国省级分部门碳排放清单与能源清单（${latestYear} 年）。点击省份卡片可跳转到数据查询页查看详细年份与行业数据。</p>`;
-
-      resultBody.innerHTML = html;
-
-      // Sort tab click handlers
-      resultBody.querySelectorAll(".sort-tab").forEach(tab => {
-        tab.addEventListener("click", () => {
-          sortByEl.value = tab.dataset.sort;
-          lastQuery.sortBy = tab.dataset.sort;
-          renderLastQuery();
-        });
-      });
-
-      // Province card click → jump to data query
-      resultBody.querySelectorAll(".province-card").forEach(card => {
-        card.addEventListener("click", () => {
-          const provinceId = card.dataset.province;
-          provinceEl.value = provinceId;
-          yearEl.value = String(latestYear);
-          listTypeEl.value = "carbon";
-          industryCategoryEl.value = "all";
-          switchToPage("data");
-          form.requestSubmit();
-        });
-      });
-
-      smoothScrollToResults();
-    }
-
-    /* ---- Province Comparison Renderer ---- */
-    function renderProvinceComparison(params) {
-      const { selectedProvinceIds, year, categoryId } = params;
-      const catLabel = categoryId !== "all" ? getCategoryLabel(categoryId) : "全部行业";
-
-      resultTitle.textContent = "省份对比分析";
-      resultMeta.textContent = `${selectedProvinceIds.length} 个省份 · ${year} 年 · ${catLabel}`;
-
-      const provinces = selectedProvinceIds.map(id => carbon.provinces[id]).filter(Boolean);
-      if (!provinces.length) {
-        resultBody.innerHTML = '<div class="no-data">未找到所选省份数据</div>';
-        return;
-      }
-
-      const carbonRecords = selectedProvinceIds.map(id => {
-        const raw = carbon.byYear[year]?.[id];
-        return raw ? filterCarbonRecord(raw, categoryId) : null;
-      });
-
-      // Carbon comparison chart
-      const compareColors = CHART_COLORS.slice(0, provinces.length);
-      const totalData = carbonRecords.map((r, i) => ({ name: provinces[i].name, value: r?.total || 0, color: compareColors[i] }));
-
-      let html = `<p class="section-title">碳排放对比（${catLabel}）</p>
-      <div class="stats-row compare-stats-row">${totalData.map(d => `<div class="stat-card"><div class="label">${d.name}</div><div class="value" style="font-size:1.1rem">${formatNum(d.value)}</div><div class="unit">Mt CO₂</div></div>`).join("")}</div>
-      <div class="compare-chart-full"><div class="chart-card"><h3>碳排放总量对比</h3><div class="chart-wrap"><canvas id="chartCompareCarbon"></canvas></div></div></div>`;
-
-      // Sector breakdown per province
-      const allSectorNames = [...new Set(carbonRecords.flatMap(r => (r?.sectors || []).map(s => s.nameZh)))];
-      html += `<p class="section-title">分部门排放对比</p>
-      <div class="compare-tables">${provinces.map((prov, i) => {
-        const rec = carbonRecords[i];
-        if (!rec?.sectors.length) return "";
-        const top = rec.sectors.slice(0, 8);
-        const rows = top.map(s => `<tr><td>${s.nameZh}</td><td class="num">${formatNum(s.value)}</td></tr>`).join("");
-        return `<div class="table-wrap"><table><thead><tr><th colspan="2">${prov.name} · 部门排放 (Mt CO₂)</th></tr></thead><tbody>${rows}</tbody></table></div>`;
-      }).join("")}</div>`;
-
-      // Energy comparison if available
-      if (energy?.byYear?.[year]) {
-        html += `<p class="section-title">能源消费对比（终端消费）</p>
-        <div class="compare-chart-full"><div class="chart-card"><h3>电力消费对比（亿千瓦时）</h3><div class="chart-wrap"><canvas id="chartCompareElec"></canvas></div></div></div>`;
-      }
-
-      html += '<p class="unit-note">数据来源：CEADs 省级清单。行业分类按国民经济行业大类归并。</p>';
-      resultBody.innerHTML = html;
-
-      // Render carbon bar chart
-      requestAnimationFrame(() => {
-        makeChart("chartCompareCarbon", {
-          type: "bar",
-          data: { labels: totalData.map(d => d.name), datasets: [{ label: `碳排放 (Mt CO₂) · ${year} 年`, data: totalData.map(d => d.value), backgroundColor: compareColors, borderRadius: 6 }] },
-          options: { ...chartDefaults(), plugins: { ...chartDefaults().plugins, legend: { display: false } } },
-        });
-
-        // Energy chart
-        if (energy?.byYear?.[year]) {
-          const elecData = selectedProvinceIds.map(id => {
-            const rec = energy.byYear[year][id];
-            const elec = rec?.summary?.finalConsumption?.find(f => f.id === "Electricity");
-            return { name: carbon.provinces[id]?.name || id, value: elec?.value || 0 };
-          });
-          makeChart("chartCompareElec", {
-            type: "bar",
-            data: { labels: elecData.map(d => d.name), datasets: [{ label: "电力消费 (亿千瓦时)", data: elecData.map(d => d.value), backgroundColor: compareColors.map(c => c + "bb"), borderRadius: 6 }] },
-            options: { ...chartDefaults(), plugins: { ...chartDefaults().plugins, legend: { display: false } } },
-          });
-        }
-      });
-
-      smoothScrollToResults();
-      requestAnimationFrame(() => { requestAnimationFrame(() => observeNewElements()); });
-    }
-
-    /* ---- Industry Ranking Renderer ---- */
-    function renderIndustryRanking(params) {
-      const { categoryId, year } = params;
-      const catLabel = getCategoryLabel(categoryId);
-
-      resultTitle.textContent = "行业碳排放排名";
-      resultMeta.textContent = `${catLabel} · ${year} 年 · 全国 30 省排名`;
-
-      const rankings = Object.entries(carbon.provinces).map(([id, info]) => {
-        const raw = carbon.byYear[year]?.[id];
-        if (!raw) return { id, name: info.name, value: 0 };
-        const total = raw.sectors.filter(s => getIndustryCategory(s.name) === categoryId).reduce((sum, s) => sum + s.value, 0);
-        return { id, name: info.name, value: Math.round(total * 1e6) / 1e6 };
-      }).sort((a, b) => b.value - a.value);
-
-      const top5 = rankings.slice(0, 5);
-      const bottom5 = rankings.slice(-5).reverse();
-
-      const html = `
-      <div class="ranking-chart-full"><div class="chart-card"><h3>${catLabel} · 碳排放排名（${year} 年）</h3><div class="chart-wrap"><canvas id="chartIndustryRank"></canvas></div></div></div>
-      <div class="ranking-top-bottom">
-        <div><p class="section-title">排放最高 Top 5</p><div class="table-wrap"><table><thead><tr><th>#</th><th>省份</th><th>排放量 (Mt CO₂)</th></tr></thead><tbody>${top5.map((r, i) => `<tr><td>${i + 1}</td><td>${r.name}</td><td class="num">${formatNum(r.value)}</td></tr>`).join("")}</tbody></table></div></div>
-        <div><p class="section-title">排放最低 Bottom 5</p><div class="table-wrap"><table><thead><tr><th>#</th><th>省份</th><th>排放量 (Mt CO₂)</th></tr></thead><tbody>${bottom5.map((r, i) => `<tr><td>${rankings.length - 4 + i}</td><td>${r.name}</td><td class="num">${formatNum(r.value)}</td></tr>`).join("")}</tbody></table></div></div>
-      </div>
-      <p class="section-title" style="margin-top:1.25rem">完整排名（${rankings.length} 省）</p>
-      <div class="table-wrap"><table><thead><tr><th>排名</th><th>省份</th><th>${catLabel} 排放量 (Mt CO₂)</th></tr></thead><tbody>${rankings.map((r, i) => `<tr><td>${i + 1}</td><td>${r.name}</td><td class="num">${formatNum(r.value)}</td></tr>`).join("")}</tbody></table></div>
-      <p class="unit-note">数据来源：CEADs 省级分部门碳排放清单。行业分类按国民经济行业大类归并。</p>`;
-
-      resultBody.innerHTML = html;
-
-      requestAnimationFrame(() => {
-        const barColors = rankings.map((r, i) => i < 5 ? CHART_COLORS[i] + "cc" : "rgba(61,154,110,0.45)");
-        makeChart("chartIndustryRank", {
-          type: "bar",
-          data: { labels: rankings.map(r => r.name), datasets: [{ label: `${catLabel} 排放 (Mt CO₂)`, data: rankings.map(r => r.value), backgroundColor: barColors, borderRadius: 3 }] },
-          options: { ...chartDefaults(), indexAxis: "y", plugins: { ...chartDefaults().plugins, legend: { display: false } } },
-        });
-      });
-
-      smoothScrollToResults();
-      requestAnimationFrame(() => { requestAnimationFrame(() => observeNewElements()); });
-    }
-
-    function showLoadError(err, file = "data/carbon-inventory.json") {
-      resultMeta.textContent = "数据加载失败";
-      resultBody.innerHTML = `<div class="error-state"><p>无法加载 <strong>${file}</strong>。</p><p style="margin-top:0.75rem">请通过本地服务器访问：</p><code>node scripts/serve.mjs</code><p style="margin-top:0.25rem">然后打开 http://localhost:5173/</p><p style="margin-top:0.75rem;color:var(--text-muted)">${err.message || err}</p></div>`;
-    }
-
-    async function loadInventory() {
-      try {
-        carbon = await loadJSON("data/carbon-inventory.json", "data/carbon-inventory.js", "__CARBON__");
-        initSelectors();
-        ensureEnergy().catch(() => {});
-        if (currentPage.id === "overview") {
-          lastQuery = { pageId: "overview", sortBy: "emission-desc" };
-          renderProvinceOverview(lastQuery);
-        }
-      } catch (err) {
-        showLoadError(err);
-        provinceEl.innerHTML = '<option value="">加载失败</option>';
-        yearEl.innerHTML = '<option value="">—</option>';
-      }
-    }
-
-    form.addEventListener("submit", handleQuery);
-    loadInventory();
   </script>
+
 </body>
 </html>

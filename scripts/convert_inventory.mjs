@@ -135,27 +135,44 @@ const UNIT_ZH = {
   "10^4 ton": "万吨",
   "10^8 cu.m": "亿立方米",
   "10^10 kj": "百亿千焦",
+  // 2021/2022 工作表的单位单元格丢失了上标，实际仍是 10^10 kJ（量级与往年均值一致）
+  "1010 kj": "百亿千焦",
   "10^8 kwh": "亿千瓦时",
   "10^4 tce": "万吨标准煤",
   Mt: "百万吨",
   "Mt CO2": "百万吨二氧化碳",
 };
 
-const STOP_ENERGY_ROWS = new Set([
-  "Inputs(+)",
-  "Thermal Power",
-  "Heating Supply",
-  "Coal Washing",
-  "Coking",
-  "Petroleum Refineries",
-  "Gas Works",
-  "Coke Input (-)",
-  "Loss",
-  "% Loss",
-  "Non-Energy Use",
-  "China Airplanes&ships Refueling in Abroad",
-  "Foreign Airplanes&ships Refueling in China",
-]);
+/* XLSX 的 <t> 里存的是 XML 转义后的文本（&amp; 等），不还原会导致
+   SECTOR_ZH / FUEL_ZH 的中文名匹配失败，界面里漏出英文原名 */
+const XML_ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+
+function decodeEntities(input) {
+  if (!input || input.indexOf("&") === -1) return input;
+  return input.replace(/&(#x?[0-9a-fA-F]+|[a-zA-Z]+);/g, (match, body) => {
+    if (body[0] === "#") {
+      const code = body[1] === "x" || body[1] === "X"
+        ? parseInt(body.slice(2), 16)
+        : parseInt(body.slice(1), 10);
+      return Number.isFinite(code) && code > 0 ? String.fromCodePoint(code) : match;
+    }
+    return Object.prototype.hasOwnProperty.call(XML_ENTITIES, body) ? XML_ENTITIES[body] : match;
+  });
+}
+
+/* 能源清单工作表结构（列 A 为行标签，列 B..U 为 20 个能源品种）：
+     row 3                 Total Final Consumption
+     row 4..50             终端消费部门（真正的部门行）
+     row 53                Inputs(+) outputs(-)  ← 其后是加工转换/损失/非能源用途，不是部门
+     row 65                Total Consumption     ← 消费总量，必须读到
+   旧实现在 row 53 直接 break，导致 totalConsumption 永远为 null。 */
+
+function writeFallback(jsonPath, globalName) {
+  const json = fs.readFileSync(jsonPath, "utf8");
+  const jsPath = jsonPath.replace(/\.json$/, ".js");
+  fs.writeFileSync(jsPath, `window.${globalName}=${json};\n`, "utf8");
+  console.log(`Wrote ${jsPath} (${Math.round(fs.statSync(jsPath).size / 1024)} KB)`);
+}
 
 function findInventoryDirs() {
   const dirs = fs
@@ -224,7 +241,7 @@ function readSharedStrings(zf) {
     let parts = "";
     let t;
     while ((t = tRe.exec(m[1]))) parts += t[1];
-    strings.push(parts);
+    strings.push(decodeEntities(parts));
   }
   return strings;
 }
@@ -236,7 +253,7 @@ function cellValue(cSnippet, shared) {
   const raw = vM[1];
   if (attrs.t === "s") return shared[parseInt(raw, 10)] ?? raw;
   const n = Number(raw);
-  return Number.isFinite(n) ? n : raw;
+  return Number.isFinite(n) ? n : decodeEntities(raw);
 }
 
 function readWorkbookSheets(zf) {
@@ -350,13 +367,15 @@ function parseEnergyProvinceSheet(xmlBuf, shared) {
 
   let summary = { finalConsumption: null, totalConsumption: null };
   const sectors = [];
+  // "Inputs(+) outputs(-)" 之后是加工转换、损失、非能源用途等汇总行，不是部门
+  let inSectors = true;
 
   for (const rowNum of Object.keys(rows).map(Number).sort((a, b) => a - b)) {
     if (rowNum < 3) continue;
     const cells = rows[rowNum];
     const name = cells[1];
     if (typeof name !== "string") continue;
-    if (STOP_ENERGY_ROWS.has(name) || name.startsWith("Inputs")) break;
+    if (name.startsWith("Inputs")) { inSectors = false; continue; }
 
     const fuelValues = rowToFuels(cells);
     if (!fuelValues.length) continue;
@@ -369,6 +388,7 @@ function parseEnergyProvinceSheet(xmlBuf, shared) {
       summary.totalConsumption = fuelValues;
       continue;
     }
+    if (!inSectors) continue;
 
     sectors.push({
       name,
@@ -503,6 +523,14 @@ async function convert() {
   const energyPath = path.join(ROOT, "data", "energy-inventory.json");
   fs.writeFileSync(carbonPath, JSON.stringify(carbon), "utf8");
   fs.writeFileSync(energyPath, JSON.stringify(energy), "utf8");
+
+  /* file:// 协议下 fetch 会被拦，index.html 会退回到 <script> 注入，
+     因此必须把同一份数据写成 window.__CARBON__ / window.__ENERGY__ 回退文件。
+     旧脚本不生成这两个文件，克隆仓库后 file:// 模式直接失效（本地残留的还可能是过期数据）。 */
+  writeFallback(carbonPath, "__CARBON__");
+  writeFallback(energyPath, "__ENERGY__");
+  const policyPath = path.join(ROOT, "data", "policies.json");
+  if (fs.existsSync(policyPath)) writeFallback(policyPath, "__POLICIES__");
 
   console.log(`Wrote ${carbonPath} (${Math.round(fs.statSync(carbonPath).size / 1024)} KB)`);
   console.log(`  Carbon years: ${carbon.meta.years.join(", ")} · provinces: ${Object.keys(carbon.provinces).length}`);
