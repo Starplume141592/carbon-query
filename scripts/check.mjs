@@ -38,6 +38,7 @@ function readJSON(p) {
 const carbon = readJSON("data/carbon-inventory.json");
 const energy = readJSON("data/energy-inventory.json");
 const policies = readJSON("data/policies.json");
+const regions = readJSON("data/regions.json");
 
 /* ---------- 1. 碳排放清单 ---------- */
 console.log("\n[1] 碳排放清单");
@@ -98,8 +99,27 @@ check("达峰年份在合理区间（2024–2040）", badYear.length === 0,
 const verifiedShare = policies.meta.verifiedDocs / policies.meta.totalDocs;
 check("已核验文件占比 ≥ 80%", verifiedShare >= 0.8, (verifiedShare * 100).toFixed(1) + "%");
 
-/* ---------- 4. 预测模型单元测试 ---------- */
-console.log("\n[4] 预测模型");
+/* ---------- 4. 清单外地区 ---------- */
+console.log("\n[4] 清单外地区（西藏 / 香港 / 澳门 / 台湾）");
+const regionIds = regions.order || [];
+check("4 个地区齐全", regionIds.length === 4, regionIds.join(", "));
+check("与 CEADs 30 省不重叠", regionIds.every(id => !carbon.provinces[id]));
+check("每个地区都标明不在 CEADs 清单内", regionIds.every(id => regions.regions[id].inCeadds === false));
+check("每个地区都写明口径与置信度", regionIds.every(id => regions.regions[id].basis && regions.regions[id].confidence));
+check("每个地区都有可点开的来源链接",
+  regionIds.every(id => regions.regions[id].sources.every(s => /^https?:\/\//.test(s.url))));
+check("全部明确标注无分部门数据", regionIds.every(id => regions.regions[id].sectoral === false));
+const badValue = [];
+regionIds.forEach(id => {
+  regions.regions[id].series.forEach(p => {
+    if (!(p.value > 0 && p.value < 5000)) badValue.push(id + ":" + p.value);
+  });
+});
+check("数值量级合理（0–5000 Mt CO₂e）", badValue.length === 0, badValue.join(", "));
+check("meta 写明口径与排名限制", /口径/.test(regions.meta.methodWarning) && /不参与|不能与/.test(regions.meta.methodWarning));
+
+/* ---------- 5. 预测模型单元测试 ---------- */
+console.log("\n[5] 预测模型");
 
 // Theil–Sen：完美直线应还原斜率
 const perfect = [2010, 2011, 2012, 2013, 2014].map((y, i) => ({ year: y, value: 100 + 5 * i }));

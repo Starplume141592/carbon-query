@@ -521,6 +521,12 @@ async function convert() {
 
   const carbonPath = path.join(ROOT, "data", "carbon-inventory.json");
   const energyPath = path.join(ROOT, "data", "energy-inventory.json");
+  // 记录生成日期与覆盖年份，界面用它显示"数据截至哪一年"
+  const stamp = new Date().toISOString().slice(0, 10);
+  carbon.meta.generatedAt = stamp;
+  energy.meta.generatedAt = stamp;
+  carbon.meta.coverage = { from: carbon.meta.years[0], to: carbon.meta.years[carbon.meta.years.length - 1] };
+  energy.meta.coverage = { from: energy.meta.years[0], to: energy.meta.years[energy.meta.years.length - 1] };
   fs.writeFileSync(carbonPath, JSON.stringify(carbon), "utf8");
   fs.writeFileSync(energyPath, JSON.stringify(energy), "utf8");
 
@@ -529,8 +535,10 @@ async function convert() {
      旧脚本不生成这两个文件，克隆仓库后 file:// 模式直接失效（本地残留的还可能是过期数据）。 */
   writeFallback(carbonPath, "__CARBON__");
   writeFallback(energyPath, "__ENERGY__");
-  const policyPath = path.join(ROOT, "data", "policies.json");
-  if (fs.existsSync(policyPath)) writeFallback(policyPath, "__POLICIES__");
+  for (const [name, globalName] of [["policies.json", "__POLICIES__"], ["regions.json", "__REGIONS__"]]) {
+    const p = path.join(ROOT, "data", name);
+    if (fs.existsSync(p)) writeFallback(p, globalName);
+  }
 
   console.log(`Wrote ${carbonPath} (${Math.round(fs.statSync(carbonPath).size / 1024)} KB)`);
   console.log(`  Carbon years: ${carbon.meta.years.join(", ")} · provinces: ${Object.keys(carbon.provinces).length}`);

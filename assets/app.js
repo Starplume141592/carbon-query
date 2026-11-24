@@ -55,6 +55,10 @@
 
   /* ============ DOM ============ */
   var dom = {
+    appLayout: qs("#appLayout"),
+    sidebar: qs("#sidebar"),
+    sidebarToggle: qs("#sidebarToggle"),
+    coverageBadge: qs("#coverageBadge"),
     sidebarNav: qs("#sidebarNav"),
     panelLabel: qs("#panelLabel"),
     submitBtn: qs("#submitBtn"),
@@ -89,6 +93,7 @@
   var state = {
     carbon: null,
     policies: null,
+    regions: null,
     energy: null,
     energyStatus: "idle", // idle | loading | ready | error
     energyError: null,
@@ -185,14 +190,24 @@
     var bits = [];
     if (state.carbon) {
       var years = state.carbon.meta.years;
-      bits.push("碳排放 " + years[0] + "–" + years[years.length - 1]);
+      bits.push("清单 " + years[0] + "–" + years[years.length - 1]);
     }
+    if (state.regions) bits.push("清单外 " + Object.keys(state.regions.regions).length + " 地区");
     if (state.policies) bits.push("政策 " + state.policies.meta.totalDocs + " 份");
     if (state.energyStatus === "ready") bits.push("能源已加载");
     else if (state.energyStatus === "loading") bits.push("能源加载中…");
     else if (state.energyStatus === "error") bits.push("能源加载失败");
     dom.dataStatus.textContent = bits.join(" · ");
     dom.dataStatus.dataset.status = state.energyStatus;
+    if (state.carbon && state.carbon.meta.generatedAt) {
+      dom.dataStatus.title = "清单生成日期 " + state.carbon.meta.generatedAt;
+    }
+    if (dom.coverageBadge && state.carbon) {
+      var c = state.carbon.meta.coverage;
+      var from = c ? c.from : state.carbon.meta.years[0];
+      var to = c ? c.to : state.carbon.meta.years.slice(-1)[0];
+      dom.coverageBadge.textContent = "碳排放 · " + from + "–" + to;
+    }
   }
 
   /* ============ 页面注册表 ============ */
@@ -359,7 +374,28 @@
     return y ? y[pid] : null;
   }
   function provinceName(pid) {
-    return (state.carbon && state.carbon.provinces[pid] && state.carbon.provinces[pid].name) || pid;
+    if (state.carbon && state.carbon.provinces[pid]) return state.carbon.provinces[pid].name;
+    var r = regionById(pid);
+    return r ? r.name : pid;
+  }
+  function regionOrder() {
+    return (state.regions && state.regions.order) || [];
+  }
+  function isRegion(id) {
+    return !!(state.regions && state.regions.regions && state.regions.regions[id]);
+  }
+  function regionById(id) {
+    return state.regions && state.regions.regions ? state.regions.regions[id] : null;
+  }
+  function confidenceLabel(c) {
+    return { high: "官方数据", medium: "官方开放数据", low: "第三方估算" }[c] || "口径待核";
+  }
+  function latestPoint(series) {
+    if (!series || !series.length) return null;
+    return series.slice().sort(function (a, b) { return (b.year || 0) - (a.year || 0); })[0];
+  }
+  function pointYearLabel(p) {
+    return p.yearLabel || (p.year != null ? p.year + " 年" : "—");
   }
   function provinceList() {
     if (!state.carbon) return [];
@@ -462,8 +498,10 @@
         items.map(function (p) {
           return (
             '<button type="button" class="nav-item' + (p.id === state.pageId ? " active" : "") + '"' +
-            ' data-page="' + esc(p.id) + '" aria-current="' + (p.id === state.pageId ? "page" : "false") + '">' +
-            '<span class="nav-icon" aria-hidden="true">' + p.icon + "</span>" + esc(p.label) +
+            ' data-page="' + esc(p.id) + '" title="' + esc(p.label) + '"' +
+            ' aria-current="' + (p.id === state.pageId ? "page" : "false") + '">' +
+            '<span class="nav-icon" aria-hidden="true">' + p.icon + "</span>" +
+            '<span class="nav-label">' + esc(p.label) + "</span>" +
             "</button>"
           );
         }).join("") +
@@ -640,7 +678,7 @@
     var kpi = [
       ["最新年度排放总量", fmt(lastTotal, 1), "Mt CO₂ · " + lastYear + " 年"],
       ["同比变化", pct(yoy), (prevYear || "上年") + " → " + lastYear],
-      ["覆盖省区市", String(ranked.length), "不含港澳台"],
+      ["覆盖省区市", String(ranked.length), "另有 4 个清单外地区"],
       ["政策文件", policyMeta ? String(policyMeta.totalDocs) : "—",
         policyMeta ? policyMeta.verifiedDocs + " 份已核验" : "加载中"]
     ];
@@ -700,6 +738,9 @@
           '<span class="entry-title">' + esc(e[2]) + "</span>" +
           '<span class="entry-desc">' + esc(e[3]) + "</span></button>";
       }).join("") + "</div></div>";
+
+    html += regionBlockHTML();
+    html += coverageBlockHTML();
 
     html += '<p class="unit-note">数据口径：CEADs 省级分部门 CO₂ 清单与能源清单（2010–2022）。' +
       "政策条目来自各省政府或转载页面，均附原文链接与核验状态；预测方法为启发式组合模型，" +
@@ -791,6 +832,7 @@
           '<span class="card-stat"><span class="card-stat-label">最大化石能源</span><span class="card-stat-value energy">' +
           fuelText + "</span></span></span></button>";
       }).join("") + "</div>" +
+      regionBlockHTML() +
       '<p class="unit-note">数据来源：CEADs 省级分部门碳排放清单与能源清单（' + lastYear + " 年）。" +
       "「最大化石能源」只在单位为万吨的品种之间比较——各能源品种物理单位不同，跨单位比大小没有意义。" +
       "点击省份卡片可跳到数据查询页查看分部门明细。</p>";
@@ -805,6 +847,8 @@
     var categoryId = params.categoryId || "all";
     var listType = params.listType || "carbon";
     state.lastQueryByPage[page.id] = params;
+
+    if (isRegion(pid)) { renderRegionDetail(pid); return; }
 
     if (listType === "energy") {
       if (!state.energy) {
@@ -859,6 +903,94 @@
     var sectors = (rec.sectors || []).slice();
     if (categoryId !== "all") sectors = sectors.filter(function (s) { return getIndustryCategory(s.name) === categoryId; });
     return { summary: rec.summary, sectors: sectors, filtered: categoryId !== "all" };
+  }
+
+  /* ---- 清单外地区（西藏 / 香港 / 澳门 / 台湾） ----
+     这批数据只有总量、口径与 CEADs 不同，所以单独成块，且不进入排名、对比与预测 */
+  function regionBlockHTML() {
+    if (!state.regions) return "";
+    var order = regionOrder();
+    if (!order.length) return "";
+    return '<div class="region-block"><div class="region-head"><h3>清单外地区（' + order.length + " 个）</h3>" +
+      "<p>口径与 CEADs 分部门清单不同，不参与排名、对比与趋势预测 · 点击查看明细</p></div>" +
+      '<div class="region-grid">' + order.map(function (id) {
+        var r = state.regions.regions[id];
+        var latest = latestPoint(r.series);
+        return '<button type="button" class="region-card" data-region="' + esc(id) + '">' +
+          '<span class="region-name">' + esc(r.name) +
+          '<span class="quality ' + esc(r.confidence) + '">' + esc(confidenceLabel(r.confidence)) + "</span></span>" +
+          '<span class="region-value">' + (latest ? fmt(latest.value, 2) : "—") + '<span class="u">Mt CO₂e</span></span>' +
+          '<span class="region-basis">' + esc(latest ? pointYearLabel(latest) : "无年度数据") + " · " + esc(r.basis) + "</span>" +
+          "</button>";
+      }).join("") + "</div>" +
+      '<p class="region-note">' + esc(state.regions.meta.methodWarning) + "</p></div>";
+  }
+
+  function coverageBlockHTML() {
+    if (!state.carbon) return "";
+    var meta = state.carbon.meta;
+    var c = meta.coverage || { from: meta.years[0], to: meta.years.slice(-1)[0] };
+    var stamp = meta.generatedAt ? "清单生成于 " + esc(meta.generatedAt) + "。" : "";
+    return '<div class="coverage-block">' +
+      "<strong>数据覆盖与更新</strong>" +
+      "<p>碳排放与能源清单覆盖 " + c.from + "–" + c.to + " 年（30 个省区市）。" + stamp +
+      "按年度清单的发布节奏，2023 年及以后的分部门数据需要单独导入。</p>" +
+      "<p>CEADs 已发布「中国省级分部门能源清单（2023）」（站点更新于 2026-11-16），但本项目 <code>data/</code>、" +
+      "<code>data2/</code> 目录目前只有 2010–2022 的 Excel，所以页面还没有 2023 年数据。" +
+      "把对应年份的 Excel 放进这两个目录后运行 <code>npm run convert</code>，再刷新页面即可自动纳入，无需改代码。</p>" +
+      '<p>下载入口：<a href="https://www.ceads.net.cn/data/carbon-inventory/provincial-level/" target="_blank" rel="noopener noreferrer">CEADs 省级清单页 ↗</a>' +
+      " · 分部门口径的 2024/2025 年数据目前尚未发布，因此站内不做外推填充。</p>" +
+      "</div>";
+  }
+
+  function renderRegionDetail(pid) {
+    var r = regionById(pid);
+    if (!r) return;
+    destroyCharts();
+    var page = pageById("data");
+    state.lastQueryByPage[page.id] = { provinceId: pid, year: "", listType: "carbon", categoryId: "all" };
+    var latest = latestPoint(r.series);
+
+    dom.resultTitle.textContent = r.name + " · 清单外排放数据";
+    dom.resultMeta.textContent = r.basis + " · " + confidenceLabel(r.confidence);
+
+    var rows = r.series.slice().sort(function (a, b) { return (a.year || 0) - (b.year || 0); }).map(function (p) {
+      return "<tr><td>" + esc(pointYearLabel(p)) + '</td><td class="num">' + fmt(p.value, 3) + "</td><td>Mt CO₂e</td></tr>";
+    }).join("");
+
+    var sources = (r.sources || []).map(function (s) {
+      return "<li>" + (s.url ? '<a href="' + esc(s.url) + '" target="_blank" rel="noopener noreferrer">' + esc(s.title) + " ↗</a>" : esc(s.title)) +
+        '<span class="muted"> · ' + esc(s.publisher || "") + (s.verified ? ' · <span class="ok">已核验</span>' : ' · <span class="warn">未核验</span>') + "</span>" +
+        (s.note ? '<div class="muted" style="margin-left:1rem">' + esc(s.note) + "</div>" : "") + "</li>";
+    }).join("");
+
+    dom.resultBody.innerHTML =
+      '<div class="stats-row">' +
+      '<div class="stat-card"><div class="label">最新数值</div><div class="value">' + (latest ? fmt(latest.value, 2) : "—") +
+      '</div><div class="unit">Mt CO₂e · ' + esc(latest ? pointYearLabel(latest) : "—") + "</div></div>" +
+      '<div class="stat-card"><div class="label">统计口径</div><div class="value" style="font-size:1rem">' + esc(r.basis) +
+      '</div><div class="unit">' + esc(confidenceLabel(r.confidence)) + "</div></div>" +
+      '<div class="stat-card"><div class="label">分部门数据</div><div class="value" style="font-size:1rem">无</div>' +
+      '<div class="unit">CEADs 清单未覆盖</div></div>' +
+      "</div>" +
+      '<p class="section-title">年度数值</p>' +
+      '<div class="table-wrap"><table><thead><tr><th>年份</th><th>数值</th><th>单位</th></tr></thead><tbody>' + rows + "</tbody></table></div>" +
+      (r.note ? '<p class="unit-note" style="border-left-color:#e8a84a">' + esc(r.note) + "</p>" : "") +
+      '<p class="section-title">数据来源</p><ul class="source-list">' + sources + "</ul>" +
+      '<p class="unit-note">' + esc(state.regions.meta.methodWarning) + "</p>";
+
+    afterRender(function () { scrollToResults(); });
+  }
+
+  function regionNoticeHTML(pid, action) {
+    var r = regionById(pid);
+    dom.resultTitle.textContent = r.name + " · " + action;
+    dom.resultMeta.textContent = "清单外地区 · " + r.basis;
+    return '<div class="banner"><strong>' + esc(r.name) + " 不提供" + esc(action) + "</strong>" +
+      "<p>该地区不在 CEADs 省级分部门清单内，只有 " + r.series.length + " 个总量数据点（" + esc(r.basis) +
+      "），既没有分部门拆分，口径也与 30 省的 Mt CO₂ 不同。</p>" +
+      "<p>可用的数据量为 " + r.series.length + " 个点，做趋势外推没有统计意义，因此这里只展示已有数值。</p>" +
+      '<button type="button" class="btn-ghost" data-region="' + esc(pid) + '">查看该地区数值 →</button></div>';
   }
 
   function viewClass(section) {
@@ -1311,7 +1443,8 @@
     }
     var meta = state.policies.meta;
     var filter = state.policyFilter;
-    filter.province = dom.provinceEl.value || "";
+    // 政策库只覆盖 30 个省区市；若之前选的是清单外地区，回落到全部
+    if (filter.province && isRegion(filter.province)) filter.province = "";
     var provinces = state.policies.order.map(function (pid) { return state.policies.provinces[pid]; });
 
     var docs = [];
@@ -1490,6 +1623,11 @@
     dom.resultTitle.textContent = "趋势预测";
     dom.resultMeta.textContent = provinceName(pid) + " · " + (categoryId === "all" ? "全部行业" : categoryLabel(categoryId)) +
       " · 预测至 " + until + " 年";
+
+    if (isRegion(pid)) {
+      dom.resultBody.innerHTML = regionNoticeHTML(pid, "趋势预测");
+      return;
+    }
 
     if (scope !== "carbon" && !state.energy) {
       if (state.energyStatus === "error") {
@@ -1796,6 +1934,14 @@
         dom.form.requestSubmit();
         return;
       }
+      var regionCard = e.target.closest("[data-region]");
+      if (regionCard) {
+        dom.provinceEl.value = regionCard.dataset.region;
+        switchToPage("data");
+        renderRegionDetail(regionCard.dataset.region);
+        scrollToResults();
+        return;
+      }
       var tab = e.target.closest(".sort-tab[data-sort]");
       if (tab) {
         state.sortBy = tab.dataset.sort;
@@ -1895,14 +2041,50 @@
     };
   }
 
+  /* ============ 侧边栏收起 ============ */
+  var SIDEBAR_KEY = "carbonQuery.sidebarCollapsed";
+
+  function applySidebar(collapsed, persist) {
+    if (dom.appLayout) dom.appLayout.classList.toggle("sidebar-collapsed", collapsed);
+    if (dom.sidebarToggle) {
+      dom.sidebarToggle.setAttribute("aria-expanded", collapsed ? "false" : "true");
+      dom.sidebarToggle.setAttribute("aria-label", collapsed ? "展开侧边栏" : "收起侧边栏");
+      dom.sidebarToggle.title = collapsed ? "展开侧边栏" : "收起侧边栏";
+      var glyph = dom.sidebarToggle.querySelector(".toggle-glyph");
+      if (glyph) glyph.textContent = collapsed ? "»" : "«";
+    }
+    if (persist) {
+      try { localStorage.setItem(SIDEBAR_KEY, collapsed ? "1" : "0"); } catch (e) { /* 隐私模式忽略 */ }
+    }
+  }
+
+  function initSidebar() {
+    var collapsed = false;
+    try { collapsed = localStorage.getItem(SIDEBAR_KEY) === "1"; } catch (e) { /* ignore */ }
+    applySidebar(collapsed, false);
+    if (dom.sidebarToggle) {
+      dom.sidebarToggle.addEventListener("click", function () {
+        var next = !(dom.appLayout && dom.appLayout.classList.contains("sidebar-collapsed"));
+        applySidebar(next, true);
+      });
+    }
+  }
+
   /* ============ 初始化 ============ */
   function fillSelectors() {
     if (!state.carbon) return;
     var provinces = provinceList();
     var prevProvince = dom.provinceEl.value;
-    dom.provinceEl.innerHTML = '<option value="">请选择</option>' + provinces.map(function (p) {
+    var options = '<option value="">请选择</option>' + provinces.map(function (p) {
       return '<option value="' + esc(p.id) + '">' + esc(p.name) + "</option>";
     }).join("");
+    if (state.regions) {
+      options += '<optgroup label="清单外地区（口径不同）">' + regionOrder().map(function (id) {
+        var r = state.regions.regions[id];
+        return '<option value="' + esc(id) + '">' + esc(r.name) + "</option>";
+      }).join("") + "</optgroup>";
+    }
+    dom.provinceEl.innerHTML = options;
     if (prevProvince) dom.provinceEl.value = prevProvince;
     dom.provinceEl.disabled = false;
 
@@ -1918,6 +2100,7 @@
 
   function init() {
     bindEvents();
+    initSidebar();
     var initial = (window.location.hash || "").replace(/^#\/?/, "").split("?")[0];
     if (!pageById(initial)) initial = "home";
     state.pageId = initial;
@@ -1934,6 +2117,17 @@
         return loadJSON("data/policies.json", "data/policies.js", "__POLICIES__")
           .then(function (pol) { state.policies = pol; })
           .catch(function () { state.policies = null; });
+      })
+      .then(function () {
+        // 清单外地区是补充数据，加载失败不影响主功能
+        return loadJSON("data/regions.json", "data/regions.js", "__REGIONS__")
+          .then(function (regions) {
+            state.regions = regions;
+            // 地区是后加载的，必须重建省份下拉才能出现「清单外地区」分组
+            fillSelectors();
+            updateDataStatus();
+          })
+          .catch(function () { state.regions = null; });
       })
       .then(function () {
         updateDataStatus();

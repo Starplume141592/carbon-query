@@ -52,7 +52,7 @@
       display: flex; align-items: center; justify-content: center; font-size: 1.1rem;
     }
     .sidebar-logo .title {
-      font-weight: 700; font-size: 0.9rem; color: var(--accent-light);
+      font-weight: 700; font-size: 0.84rem; color: var(--accent-light);
       line-height: 1.4; letter-spacing: 0.01em;
     }
 
@@ -878,16 +878,149 @@
       * { animation-duration: 0.001ms !important; animation-delay: 0ms !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
       .province-card:hover, .entry-card:hover, .bar-row:hover { transform: none; }
     }
+
+    /* ==================================================================
+       2026-11-24 第二轮：搜索框归位、侧边栏收起、表格排版、清单外地区
+       ================================================================== */
+
+    /* --- 搜索框改为文档流（原 fixed 定位会压住标题与状态栏） --- */
+    .float-search {
+      position: static; top: auto; right: auto; z-index: auto;
+      display: flex; align-items: center; gap: 0.4rem;
+      background: rgba(0,0,0,0.22); border: 1px solid var(--border);
+      border-radius: var(--radius-sm); padding: 0.28rem; box-shadow: none;
+    }
+    .float-search input {
+      width: 200px; font-family: inherit; font-size: 0.84rem;
+      padding: 0.45rem 0.7rem; border-radius: 8px; border: 1px solid transparent;
+      background: rgba(0,0,0,0.3); color: var(--text); outline: none; transition: width 0.15s, border-color 0.2s;
+    }
+    .float-search input:focus { border-color: var(--accent); width: 240px; }
+    .float-search button { width: 34px; height: 34px; border-radius: 8px; flex-shrink: 0; }
+
+    .header-title { min-width: 0; }
+    .header-tools {
+      display: flex; flex-direction: column; align-items: flex-end; gap: 0.5rem; flex-shrink: 0;
+    }
+    .badge#coverageBadge { font-variant-numeric: tabular-nums; }
+
+    /* --- 侧边栏收起 --- */
+    .sidebar { transition: width 0.18s ease, padding 0.18s ease; overflow: visible; }
+    .sidebar-nav { flex: 1 1 auto; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+    /* 收起按钮悬在侧边栏边缘：sidebar 不裁切，滚动交给 .sidebar-nav */
+    .sidebar-toggle {
+      position: absolute; top: 1.1rem; right: -13px; z-index: 30;
+      width: 26px; height: 26px; padding: 0; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      background: var(--surface-hover); border: 1px solid var(--border);
+      color: var(--text-muted); cursor: pointer; font-size: 0.66rem; line-height: 1;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.35); transition: color 0.15s, border-color 0.15s;
+    }
+    .sidebar-logo { padding-right: 0; }
+    .sidebar-toggle:hover { color: var(--accent-light); border-color: var(--accent-dim); }
+    .sidebar-toggle:focus-visible { outline: 2px solid var(--accent-light); outline-offset: 2px; }
+
+    .app-layout.sidebar-collapsed .sidebar { width: 66px; padding-left: 0.5rem; padding-right: 0.5rem; }
+    .app-layout.sidebar-collapsed .sidebar-logo { justify-content: center; padding-left: 0; padding-right: 0; gap: 0; }
+    .app-layout.sidebar-collapsed .sidebar-logo .title,
+    .app-layout.sidebar-collapsed .nav-section-label,
+    .app-layout.sidebar-collapsed .nav-label,
+    .app-layout.sidebar-collapsed .sidebar-links,
+    .app-layout.sidebar-collapsed .sidebar-sep { display: none; }
+    .app-layout.sidebar-collapsed .nav-section { margin-bottom: 0.35rem; }
+    .app-layout.sidebar-collapsed .nav-item {
+      justify-content: center; padding: 0.6rem 0; gap: 0;
+    }
+    .app-layout.sidebar-collapsed .nav-item .nav-icon { width: auto; }
+    .app-layout.sidebar-collapsed .sidebar-toggle { top: 0.5rem; right: -11px; width: 22px; height: 22px; font-size: 0.6rem; }
+
+    /* --- 表格排版：首列不再被压成竖排，整表可横向滚动 --- */
+    .table-wrap { overflow-x: auto; }
+    .table-wrap table { width: max-content; min-width: 100%; }
+    .table-wrap th, .table-wrap td { white-space: nowrap; }
+    .table-wrap thead th:first-child,
+    .table-wrap tbody td:first-child {
+      position: sticky; left: 0; z-index: 2;
+      background: #121a23;
+      box-shadow: 1px 0 0 var(--border);
+    }
+    .table-wrap thead th:first-child { z-index: 3; }
+    .table-wrap th[colspan] { position: static; }
+
+    /* --- 方法区文字不再挤成三行 --- */
+    .method-grid { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+    .method-row { align-items: flex-start; }
+    .method-val { text-align: right; overflow-wrap: anywhere; }
+
+    /* --- 清单外地区 --- */
+    .region-block { margin-top: 1.75rem; }
+    .region-head { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: baseline; justify-content: space-between; margin-bottom: 0.55rem; }
+    .region-head h3 { font-size: 0.95rem; font-weight: 600; }
+    .region-head p { font-size: 0.76rem; color: var(--text-muted); }
+    .region-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(215px, 1fr)); gap: 0.85rem; }
+    .region-card {
+      padding: 0.95rem 1.05rem; border-radius: var(--radius-sm);
+      border: 1px dashed rgba(232,168,74,0.35); background: rgba(232,168,74,0.05);
+      display: flex; flex-direction: column; gap: 0.3rem;
+      font-family: inherit; text-align: left; color: var(--text); cursor: pointer;
+      transition: border-color 0.15s, background 0.15s, transform 0.15s;
+    }
+    .region-card:hover { border-color: rgba(232,168,74,0.65); background: rgba(232,168,74,0.1); transform: translateY(-2px); }
+    .region-card .region-name { font-size: 0.9rem; font-weight: 600; display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; }
+    .region-card .region-value { font-size: 1.4rem; font-weight: 700; color: #e8c06a; font-variant-numeric: tabular-nums; line-height: 1.2; }
+    .region-card .region-value .u { font-size: 0.74rem; font-weight: 400; color: var(--text-muted); margin-left: 0.25rem; }
+    .region-card .region-basis { font-size: 0.74rem; color: var(--text-muted); line-height: 1.5; }
+    .region-card .region-src { font-size: 0.72rem; }
+    .region-card .region-src a { color: var(--accent-light); }
+    .quality { font-size: 0.64rem; padding: 0.08rem 0.35rem; border-radius: 3px; white-space: nowrap; font-weight: 500; }
+    .quality.high { color: var(--accent-light); background: rgba(61,154,110,0.16); border: 1px solid rgba(61,154,110,0.35); }
+    .quality.medium { color: #e8c06a; background: rgba(232,168,74,0.14); border: 1px solid rgba(232,168,74,0.32); }
+    .quality.low { color: #f0a8a8; background: rgba(200,80,80,0.12); border: 1px solid rgba(200,80,80,0.3); }
+    .region-note { margin-top: 0.75rem; font-size: 0.76rem; color: var(--text-muted); line-height: 1.65; }
+    .source-list { list-style: none; display: flex; flex-direction: column; gap: 0.45rem; font-size: 0.8rem; line-height: 1.6; }
+    .source-list li { padding: 0.5rem 0.7rem; border-radius: 6px; background: rgba(0,0,0,0.18); border: 1px solid var(--border); }
+    .source-list a { color: var(--accent-light); }
+
+    /* --- 数据覆盖说明 --- */
+    .coverage-block {
+      margin-top: 1rem; padding: 0.85rem 1rem; border-radius: var(--radius-sm);
+      border: 1px solid rgba(91,184,232,0.28); background: rgba(91,184,232,0.06);
+      font-size: 0.8rem; line-height: 1.7;
+    }
+    .coverage-block strong { color: var(--blue); }
+    .coverage-block a { color: var(--accent-light); }
+    .coverage-block code { padding: 0.1rem 0.35rem; border-radius: 3px; background: rgba(0,0,0,0.3); }
+
+    @media (max-width: 1024px) {
+      /* 头部允许换行：标题与工具区不再抢同一行宽度，彻底避免重叠 */
+      .header-top { flex-wrap: wrap; row-gap: 0.6rem; }
+      .header-title { flex: 1 1 100%; }
+      .header-tools { align-items: stretch; width: 100%; }
+      .float-search { width: 100%; box-sizing: border-box; }
+      .float-search input, .float-search input:focus { width: 100%; }
+    }
+    @media (max-width: 768px) {
+      .header-tools { align-items: stretch; width: 100%; }
+      .float-search { width: 100%; box-sizing: border-box; }
+      .float-search input { width: 100%; }
+      .float-search input:focus { width: 100%; }
+      .sidebar-toggle { top: 0.55rem; right: 0.6rem; }
+      .sidebar-logo { padding-right: 2rem; }      .app-layout.sidebar-collapsed .sidebar { width: 100%; padding: 0.6rem 0.75rem; }
+      .app-layout.sidebar-collapsed .sidebar-nav { display: none; }
+      .app-layout.sidebar-collapsed .sidebar-logo .title { display: block; }
+      .app-layout.sidebar-collapsed .sidebar-logo { justify-content: flex-start; gap: 0.75rem; }
+      .table-wrap thead th:first-child,
+      .table-wrap tbody td:first-child { position: static; box-shadow: none; }
+    }
   </style>
 </head>
 <body>
-  <div class="float-search">
-    <input type="text" id="searchInput" placeholder="搜索碳排放相关资料…" />
-    <button type="button" id="searchBtn" title="搜索">🔍</button>
-  </div>
-  <div class="app-layout">
+  <div class="app-layout" id="appLayout">
     <!-- ===== SIDEBAR ===== -->
-    <aside class="sidebar">
+    <aside class="sidebar" id="sidebar">
+      <button type="button" class="sidebar-toggle" id="sidebarToggle" aria-label="收起侧边栏" aria-expanded="true" title="收起 / 展开侧边栏">
+        <span class="toggle-glyph" aria-hidden="true">«</span>
+      </button>
       <div class="sidebar-logo">
         <div class="icon" aria-hidden="true">🌿</div>
         <div class="title">省级碳排放与能源查询</div>
@@ -910,15 +1043,22 @@
     <div class="main-content" id="mainContent">
       <header>
         <div class="header-top">
-          <div>
+          <div class="header-title">
             <h1>省级分部门碳排放与能源查询</h1>
-            <p>基于 CEADs 中国省级分部门二氧化碳排放清单与能源清单，覆盖 30 个省区市，2010–2022 年；叠加 30 个省级行政区的碳达峰政策文件。</p>
+            <p>基于 CEADs 中国省级分部门二氧化碳排放清单与能源清单，覆盖 30 个省区市，2010–2022 年；另附西藏、香港、澳门、台湾四个清单外地区的排放总量，以及 30 个省级行政区的碳达峰政策文件。</p>
           </div>
-          <span class="status-chip" id="dataStatus">正在加载…</span>
+          <div class="header-tools">
+            <span class="status-chip" id="dataStatus">正在加载…</span>
+            <div class="float-search" role="search">
+              <input type="search" id="searchInput" placeholder="搜索碳排放相关资料…" aria-label="搜索碳排放相关资料" />
+              <button type="button" id="searchBtn" title="用必应搜索" aria-label="搜索">🔍</button>
+            </div>
+          </div>
         </div>
         <div class="badge-row">
-          <span class="badge">碳排放 · 2010–2022</span>
+          <span class="badge" id="coverageBadge">碳排放 · 2010–2022</span>
           <span class="badge energy">能源 · 2010–2022</span>
+          <span class="badge">清单外 4 地区</span>
           <span class="badge">政策文件库</span>
           <span class="badge muted">趋势预测 · 统计 + 政策锚定</span>
         </div>
