@@ -112,3 +112,18 @@
 - [x] **界面**：预测页模型切换（深链 `model=` 可分享）、首页入口、数据覆盖说明纠正、≤560px 导航两行
 - [x] **验证**：`node scripts/check.mjs` 56 项全通过；无头 Edge 9 页 × 1600/430 两档冒烟无报错；CSV 下载 5/5 成功
 - [x] 论文口径回测因预测期一致性修正从 4.58% → 4.56%，山西 2.50% → 2.33%（2030 仍 12,240.5 Mt）
+
+### 2026-12-03（第二轮）：公开部署与稳定性
+- [x] **GitHub Pages 自动部署**
+  - Pages Source 从 legacy 分支改为 GitHub Actions；`.github/workflows/deploy.yml` 在 push main 时跑 56 项断言、`build-dist`、上传 artifact、部署
+  - 公开地址：https://starplume141592.github.io/carbon-query/；首版 build `2a14c88` 部署成功（build 13s / deploy 12s）
+  - 只部署 `dist/`；脚本、docs、Excel、论文不进入站点
+- [x] **更新与回滚**
+  - `npm run release` = check + dist；`README.md` 写日常更新，`DEPLOY.md` 写发布/回滚/自定义域名/Cloudflare 备选
+  - 构建号注入 footer 与 `data/build.json`；数据 fetch 带 `?v=<buildId>`，降低 10 分钟 CDN 缓存影响
+  - 回滚：重跑上一版成功 workflow 或 revert commit
+- [x] **稳定性**
+  - Chart.js 4.4.1 本地化到 `assets/vendor/`（MIT，含 license），去掉 CDN 单点
+  - `robots.txt` / `sitemap.xml` / `404.html` / `.nojekyll`；canonical、og:url、og:image、JSON-LD 使用绝对站点 URL
+  - `.github/workflows/health.yml` 每日检查首页、build.json、碳清单年份、政策库、sitemap；手动触发通过
+- [x] **公开前检查**：`npm run release` 56 项通过；dist 26 文件 23.3 MB；本地 dist 真实渲染 3 张图、无报错；公开 URL 资源 200
