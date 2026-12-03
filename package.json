@@ -1,13 +1,15 @@
 {
   "name": "carbon-query",
   "private": true,
-  "version": "2.0.0",
-  "description": "省级分部门碳排放与能源查询网站：CEADs 清单查询、省级碳达峰政策库、政策锚定的趋势预测",
+  "version": "2.1.0",
+  "description": "省级分部门碳排放与能源查询网站：CEADs 清单查询、省级碳达峰政策库、2023 官方口径校验与政策锚定的趋势预测",
   "scripts": {
     "start": "node scripts/serve.mjs",
     "convert": "node scripts/convert_inventory.mjs",
     "policies": "node scripts/build_policies.mjs",
-    "check": "node scripts/check.mjs"
+    "check": "node scripts/check.mjs",
+    "dist": "node scripts/build-dist.mjs",
+    "release": "node scripts/check.mjs && node scripts/build-dist.mjs"
   },
   "engines": {
     "node": ">=18"

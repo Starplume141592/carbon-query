@@ -9,3 +9,12 @@ Thumbs.db
 # Editor
 .vscode/
 .idea/
+
+# 静态部署产物
+dist/
+dist.zip
+
+# 论文与本地交付物（不进入公开仓库）
+docs/paper/
+*.docx
+*.pdf

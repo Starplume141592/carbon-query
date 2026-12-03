@@ -169,6 +169,56 @@ check("已过峰省份给出未叠加原因", /已过峰|已下降/.test(bjPolic
 const bt = model.backtest(series, { holdout: 3 });
 check("回测返回模型/旧线性/持平三档", bt.model != null && bt.linear != null && bt.naive != null);
 
+/* ---------- 6. 多模型与 2023 校验资料 ---------- */
+console.log("\n[6] 多模型与校验资料");
+
+check("注册 7 个可比模型", model.COMPARE_MODELS.length === 7, model.COMPARE_MODELS.join(","));
+check("默认模型仍为论文口径", model.DEFAULTS.model === "theil-sen");
+
+const modelIds = ["naive", "linear", "theil-sen", "log-damped", "ar1", "holt", "ensemble"];
+const paths = {};
+modelIds.forEach((id) => {
+  const r = model.composeForecast(series, { untilYear: 2030, policy: policies.provinces.Shanxi.aggregate, model: id });
+  paths[id] = r;
+  const ok = r && r.forecast.length === 8 &&
+    r.forecast.every(f => isFinite(f.value) && f.value >= 0 && f.lo <= f.value + 1e-9 && f.value <= f.hi + 1e-9);
+  check("模型 " + id + " 输出有限、非负且区间包含点估计", ok);
+});
+
+// 集成的纯统计路径应是三个分量的等权平均（政策融合对三者相同）
+const ens = paths.ensemble.forecast;
+const comps = ["theil-sen", "log-damped", "ar1"].map(id => paths[id].forecast);
+const ensDiff = Math.max(...ens.map((f, i) =>
+  Math.abs(f.statValue - comps.reduce((s, c) => s + c[i].statValue, 0) / comps.length)));
+check("集成统计路径等于三分量等权平均", ensDiff < 0.02, "最大差 " + ensDiff);
+
+// AR(1) 的稳定性约束：不能出现负值或超过 3 倍基准年
+const ar1 = paths.ar1;
+check("AR(1) 路径有界（0–3 倍基准年）", ar1.forecast.every(f => f.value >= 0 && f.value <= ar1.stats.lastValue * 3 + 1e-6));
+
+const cmp = model.compareModels(series, {
+  policy: policies.provinces.Shanxi.aggregate,
+  origins: [2018, 2019, 2020, 2021],
+  maxHorizon: 3,
+  holdoutYear: 2022
+});
+check("多模型回测返回全部模型", cmp && cmp.models.length === 7);
+check("多模型回测含 1–3 年误差与 2022 留出", cmp.models.every(m => m.mape3 != null && m.holdout && m.holdout.year === 2022));
+check("2022 留出预测覆盖 30 省", (() => {
+  const ids = Object.keys(carbon.provinces);
+  return ids.every(id => {
+    const s = carbon.meta.years.map(y => ({ year: y, value: carbon.byYear[String(y)][id].total }));
+    const r = model.compareModels(s, { policy: policies.provinces[id].aggregate, holdoutYear: 2022 });
+    return r && r.models.every(m => m.holdout && m.holdout.actual === carbon.byYear["2022"][id].total);
+  });
+})());
+
+const validation = readJSON("data/validation.json");
+check("2023 校验资料写入碳/能源清单年份", validation.ceads.carbon.latestYear === 2022 && validation.ceads.energy.latestYear === 2023);
+check("2023 校验资料含两条官方来源", validation.national2023.sources.length === 2 &&
+  validation.national2023.sources.every(s => /^https?:\/\//.test(s.url) && s.quote));
+check("2023 官方口径推算为 +5.2%", Math.abs(validation.national2023.impliedEmissionGrowthPct - 5.2) < 1e-9);
+
 /* ---------- 汇总 ---------- */
 console.log("\n" + "=".repeat(48));
 console.log(`通过 ${passed} 项，失败 ${failed} 项`);

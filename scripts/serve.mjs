@@ -2,6 +2,7 @@ import http from "http";
 import fs from "fs";
 import path from "path";
 import zlib from "zlib";
+import os from "os";
 import { fileURLToPath } from "url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -27,6 +28,11 @@ const MIME = {
 };
 
 const COMPRESSIBLE = new Set([".html", ".json", ".js", ".mjs", ".css", ".svg", ".txt"]);
+
+/* 对外只暴露站点本身：入口页 + assets/ + data/，其余目录（脚本、文档、原始 Excel、.git）一律 403 */
+const PUBLIC_FILES = new Set(["/index.html"]);
+const PUBLIC_PREFIXES = ["/assets/", "/data/"];
+const PUBLIC_EXT = new Set([".html", ".js", ".mjs", ".css", ".json", ".png", ".jpg", ".jpeg", ".svg", ".webp", ".woff2", ".txt"]);
 const COMPRESS_MIN_BYTES = 1024; // 小文件压缩不划算
 
 /* 压缩结果按 mtime+size 缓存：20MB 的能源 JSON 只在文件变化后重压一次 */
@@ -64,6 +70,11 @@ function resolveRequestPath(rawUrl) {
   const filePath = path.resolve(ROOT, "." + pathname);
   const rel = path.relative(ROOT, filePath);
   if (rel.startsWith("..") || path.isAbsolute(rel)) return { error: 403 };
+
+  const posix = "/" + rel.split(path.sep).join("/");
+  const allowed = PUBLIC_FILES.has(posix) || PUBLIC_PREFIXES.some((p) => posix.startsWith(p));
+  if (!allowed) return { error: 403 };
+  if (!PUBLIC_EXT.has(path.extname(posix).toLowerCase())) return { error: 403 };
   return { filePath };
 }
 
@@ -147,7 +158,21 @@ function listen(port, tries = 0) {
     process.exit(1);
   });
   server.listen(port, HOST, () => {
-    console.log(`Carbon query: http://${HOST}:${port}/`);
+    const localHost = HOST === "0.0.0.0" || HOST === "::" ? "127.0.0.1" : HOST;
+    console.log(`Carbon query: http://${localHost}:${port}/`);
+    if (HOST === "0.0.0.0" || HOST === "::") {
+      const lan = Object.values(os.networkInterfaces())
+        .flat()
+        .filter((n) => n && n.family === "IPv4" && !n.internal)
+        .map((n) => n.address);
+      if (lan.length) {
+        console.log("局域网访问（同一 Wi-Fi 下的设备）：");
+        lan.forEach((ip) => console.log(`  http://${ip}:${port}/`));
+        console.log("如果其它设备打不开，检查 Windows 防火墙是否放行 node.exe 或本端口。");
+      } else {
+        console.log("没有检测到局域网 IPv4 地址，检查网络连接。");
+      }
+    }
     console.log("按 Ctrl+C 停止。修改 index.html 后刷新页面即可。");
   });
 }

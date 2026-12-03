@@ -8,9 +8,11 @@
  *  4. 政策锚定：从省级碳达峰文件原文用可解释规则提取达峰年与达峰后下降节奏，
  *     生成政策曲线，与统计曲线按预测步长加权融合（远期更相信政策约束）；
  *  5. 不确定区间：残差标准差 + 政策不确定性按平方和合成；
- *  6. 滚动回测：给出本模型 / 旧线性模型 / 持平基准的 MAPE，用于诚实披露精度。
+ *  6. 滚动回测：给出模型 / 旧线性模型 / 持平基准的 MAPE，用于诚实披露精度；
+ *  7. 多模型比较：短年度序列上可用的 Holt 阻尼、AR(1) 差分、对数阻尼与等权集成，
+ *     全部走同一套回测口径，避免把「模型更复杂」误当成「预测更准」。
  *
- * 注意：这是一个启发式组合模型，不是官方或学术预测。所有参数都可由 UI 展示与复核。
+ * 注意：这是启发式组合模型，不是官方或学术预测。所有参数都可由 UI 展示与复核。
  */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) module.exports = factory();
@@ -27,7 +29,51 @@
     policyWeightSpan: 10, // 权重从 base 线性升到 max 的年数
     defaultPeakYear: 2030,
     defaultDeclineRate: 0.012, // 达峰后年均下降 1.2%
+    /* 默认保留论文口径（Theil–Sen）；集成模型由 UI 显式选择，避免悄悄改掉已发表数字 */
+    model: "theil-sen",
+    ensembleWeights: { "theil-sen": 1 / 3, "log-damped": 1 / 3, "ar1": 1 / 3 }
   };
+
+  /* 模型注册表：顺序即对比表的展示顺序（由弱到强，集成放最后） */
+  var MODELS = {
+    "naive": {
+      label: "持平基准",
+      short: "持平",
+      note: "下一年等于本年，作为「预测是否真的有用」的下限。"
+    },
+    "linear": {
+      label: "全窗口线性外推",
+      short: "线性",
+      note: "对全部年份做最小二乘直线外推，即改造前的旧模型。"
+    },
+    "theil-sen": {
+      label: "Theil–Sen 阻尼趋势",
+      short: "稳健趋势",
+      note: "近 8 年中位数斜率 + R² 收缩 + φ 阻尼，抗离群年。"
+    },
+    "log-damped": {
+      label: "对数阻尼增长",
+      short: "对数增长",
+      note: "在对数尺度上估计增长率并阻尼，适合仍处上升期的省份。"
+    },
+    "ar1": {
+      label: "AR(1) 差分自回归",
+      short: "AR(1)",
+      note: "对年度增量建模，捕捉短期动量；系数做稳定性和步长约束。"
+    },
+    "holt": {
+      label: "Holt 阻尼指数平滑",
+      short: "Holt",
+      note: "水平 + 趋势的指数平滑，α/β/φ 用窗口内一步误差网格搜索。"
+    },
+    "ensemble": {
+      label: "三模型等权集成",
+      short: "集成",
+      note: "稳健趋势、对数增长、AR(1) 等权平均，降低单一结构误设的风险。"
+    }
+  };
+
+  var COMPARE_MODELS = ["naive", "linear", "theil-sen", "log-damped", "ar1", "holt", "ensemble"];
 
   function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
   function median(arr) {
@@ -53,6 +99,21 @@
     var slope = median(slopes);
     var intercept = median(points.map(function (p) { return p.value - slope * p.year; }));
     return { slope: slope, intercept: intercept, predict: function (y) { return intercept + slope * y; } };
+  }
+
+  /** 最小二乘：用于全窗口线性基准与 AR(1) 差分回归 */
+  function leastSquares(points) {
+    var n = points.length;
+    if (n < 2) return null;
+    var sX = 0, sY = 0, sXY = 0, sXX = 0;
+    points.forEach(function (p) {
+      sX += p.x; sY += p.y; sXY += p.x * p.y; sXX += p.x * p.x;
+    });
+    var denom = n * sXX - sX * sX;
+    if (Math.abs(denom) < 1e-12) return null;
+    var slope = (n * sXY - sX * sY) / denom;
+    var intercept = (sY - slope * sX) / n;
+    return { slope: slope, intercept: intercept, predict: function (x) { return intercept + slope * x; } };
   }
 
   /** R²：相对拟合窗口均值的解释度（可能为负，不截断） */
@@ -87,7 +148,213 @@
     return out;
   }
 
-  /* ---------- 3. 政策文本分析 ---------- */
+  /* ---------- 3. 单模型统计路径 ---------- */
+
+  /**
+   * 取序列的拟合窗口（最后 windowYears 个点）。
+   * 所有模型共用同一个窗口长度，保证横向比较时信息量一致。
+   */
+  function fitWindow(clean, options) {
+    return clean.slice(Math.max(0, clean.length - options.windowYears));
+  }
+
+  function flatPath(lastYear, lastValue, untilYear) {
+    var out = [];
+    for (var y = lastYear + 1; y <= untilYear; y++) out.push({ year: y, value: lastValue });
+    return out;
+  }
+
+  /** Theil–Sen + R² 收缩 + φ 阻尼 */
+  function theilSenPath(clean, untilYear, options) {
+    var window = fitWindow(clean, options);
+    var fit = theilSen(window);
+    if (!fit) return null;
+    var slopeRaw = fit.slope;
+    var r2 = rSquared(window, fit.predict);
+    var sigma = residualSigma(window, fit.predict);
+    var shrink = clamp(r2, 0.25, 1);
+    var slope = slopeRaw * shrink;
+    var last = clean[clean.length - 1];
+    return {
+      points: dampedPath(last.year, last.value, slope, untilYear, options.phi),
+      detail: {
+        slopeRaw: slopeRaw, slope: slope, shrink: shrink, r2: r2, sigma: sigma,
+        windowStart: window[0].year, windowEnd: window[window.length - 1].year
+      }
+    };
+  }
+
+  /** 对数尺度上的阻尼增长：y_t = exp(a + b·t)，b 同样按 R² 收缩与 φ 阻尼 */
+  function logDampedPath(clean, untilYear, options) {
+    var window = fitWindow(clean, options);
+    // 对数变换要求正值；排放/能源序列理论上都 > 0，异常 0 值用 1e-6 兜底
+    var logPoints = window.map(function (p) {
+      return { year: p.year, value: Math.log(Math.max(p.value, 1e-6)) };
+    });
+    var fit = theilSen(logPoints);
+    if (!fit) return null;
+    var r2 = rSquared(logPoints, fit.predict);
+    var shrink = clamp(r2, 0.25, 1);
+    var slope = fit.slope * shrink;
+    var last = clean[clean.length - 1];
+    var logLast = Math.log(Math.max(last.value, 1e-6));
+    var path = [];
+    var acc = 0, factor = 1;
+    for (var y = last.year + 1; y <= untilYear; y++) {
+      factor *= options.phi;
+      acc += factor;
+      path.push({ year: y, value: Math.exp(logLast + slope * acc) });
+    }
+    return {
+      points: path,
+      detail: { logSlopeRaw: fit.slope, logSlope: slope, shrink: shrink, r2: r2 }
+    };
+  }
+
+  /**
+   * AR(1) 差分：d_t = c + ρ·d_{t-1} + ε，再把增量累加回水平值。
+   * 年度排放的增量序列常有正自相关，因此它能捕捉「恢复/回落」的短期动量；
+   * 但 ρ 接近 ±1 时外推会爆炸，所以对 ρ、漂移和单年步长都设有界约束。
+   */
+  function ar1Path(clean, untilYear, options) {
+    var y = clean.map(function (p) { return p.value; });
+    var n = y.length;
+    var last = clean[n - 1];
+    if (n < 6) return { points: flatPath(last.year, last.value, untilYear), detail: { rho: 0, drift: 0, note: "样本不足" } };
+
+    var d = [];
+    for (var i = 1; i < n; i++) d.push(y[i] - y[i - 1]);
+    var xs = d.slice(0, d.length - 1);
+    var ys = d.slice(1);
+    var m = xs.length;
+    var mx = 0, my = 0;
+    for (var j = 0; j < m; j++) { mx += xs[j]; my += ys[j]; }
+    mx /= m; my /= m;
+    var sxx = 0, sxy = 0;
+    for (var k = 0; k < m; k++) {
+      sxx += Math.pow(xs[k] - mx, 2);
+      sxy += (xs[k] - mx) * (ys[k] - my);
+    }
+    var rho = sxx > 1e-9 ? sxy / sxx : 0;
+    var drift = my - rho * mx;
+    rho = clamp(rho, -0.5, 0.9);
+    drift = clamp(drift, -0.08 * last.value, 0.08 * last.value);
+
+    var stepCap = Math.max(0.12 * last.value, 1e-6);
+    var levelCap = Math.max(3 * last.value, last.value + 1e-6);
+    var lastDiff = d[d.length - 1];
+    var value = last.value;
+    var path = [];
+    for (var yr = last.year + 1; yr <= untilYear; yr++) {
+      lastDiff = clamp(drift + rho * lastDiff, -stepCap, stepCap);
+      value = clamp(value + lastDiff, 0, levelCap);
+      path.push({ year: yr, value: value });
+    }
+    return {
+      points: path,
+      detail: { rho: rho, drift: drift, stepCap: stepCap }
+    };
+  }
+
+  /** Holt 阻尼指数平滑：α/β/φ 用窗口内一步预测误差做粗网格搜索 */
+  function holtPath(clean, untilYear, options) {
+    var window = fitWindow(clean, options);
+    var n = window.length;
+    var last = clean[clean.length - 1];
+    if (n < 4) return null;
+
+    var alphas = [0.2, 0.35, 0.5, 0.65, 0.8];
+    var betas = [0, 0.05, 0.1, 0.2, 0.3];
+    var phis = [0.7, 0.8, 0.9, 0.95];
+    var best = null;
+
+    for (var ai = 0; ai < alphas.length; ai++) {
+      for (var bi = 0; bi < betas.length; bi++) {
+        for (var pi = 0; pi < phis.length; pi++) {
+          var alpha = alphas[ai], beta = betas[bi], phi = phis[pi];
+          var level = window[0].value;
+          var trend = window[1].value - window[0].value;
+          var sse = 0;
+          for (var t = 1; t < n; t++) {
+            var pred = level + phi * trend;
+            var err = window[t].value - pred;
+            sse += err * err;
+            var prevLevel = level;
+            level = alpha * window[t].value + (1 - alpha) * pred;
+            trend = beta * (level - prevLevel) + (1 - beta) * phi * trend;
+          }
+          if (!best || sse < best.sse) best = { sse: sse, alpha: alpha, beta: beta, phi: phi, level: level, trend: trend };
+        }
+      }
+    }
+    if (!best) return null;
+
+    var stepCap = Math.max(0.25 * last.value, 1e-6);
+    var levelCap = Math.max(3 * last.value, last.value + 1e-6);
+    var acc = 0, factor = 1, value = best.level;
+    var path = [];
+    for (var yr = last.year + 1; yr <= untilYear; yr++) {
+      factor *= best.phi;
+      acc += factor;
+      value = clamp(best.level + best.trend * acc, 0, levelCap);
+      path.push({ year: yr, value: value });
+    }
+    return {
+      points: path,
+      detail: { alpha: best.alpha, beta: best.beta, phi: best.phi, sse: best.sse }
+    };
+  }
+
+  /** 全窗口最小二乘线性外推（旧模型，保留为对照） */
+  function linearPath(clean, untilYear) {
+    var points = clean.map(function (p) { return { x: p.year, y: p.value }; });
+    var fit = leastSquares(points);
+    if (!fit) return null;
+    var last = clean[clean.length - 1];
+    var path = [];
+    for (var y = last.year + 1; y <= untilYear; y++) {
+      path.push({ year: y, value: Math.max(0, fit.intercept + fit.slope * y) });
+    }
+    return { points: path, detail: { slope: fit.slope } };
+  }
+
+  /** 统一入口：返回 {points, detail} */
+  function buildModelPath(clean, untilYear, model, options) {
+    var id = MODELS[model] ? model : DEFAULTS.model;
+    var last = clean[clean.length - 1];
+    if (id === "naive") return { points: flatPath(last.year, last.value, untilYear), detail: {} };
+    if (id === "linear") return linearPath(clean, untilYear);
+    if (id === "log-damped") return logDampedPath(clean, untilYear, options);
+    if (id === "ar1") return ar1Path(clean, untilYear, options);
+    if (id === "holt") return holtPath(clean, untilYear, options);
+    if (id === "ensemble") {
+      var weights = options.ensembleWeights || DEFAULTS.ensembleWeights;
+      var ids = Object.keys(weights).filter(function (k) { return MODELS[k]; });
+      if (!ids.length) return theilSenPath(clean, untilYear, options);
+      var parts = ids.map(function (key) {
+        return { id: key, built: buildModelPath(clean, untilYear, key, options) };
+      }).filter(function (p) { return p.built && p.built.points.length; });
+      if (!parts.length) return null;
+      var totalWeight = parts.reduce(function (s, p) { return s + weights[p.id]; }, 0);
+      var points = parts[0].built.points.map(function (point, idx) {
+        var value = 0;
+        parts.forEach(function (p) {
+          value += (weights[p.id] / totalWeight) * p.built.points[idx].value;
+        });
+        return { year: point.year, value: value };
+      });
+      return {
+        points: points,
+        detail: {
+          weights: parts.map(function (p) { return { id: p.id, weight: weights[p.id] / totalWeight }; }),
+          components: parts.map(function (p) { return p.id; })
+        }
+      };
+    }
+    return theilSenPath(clean, untilYear, options);
+  }
+
+  /* ---------- 4. 政策文本分析 ---------- */
 
   var DECLINE_RULES = [
     { re: /稳中有降/, rate: 0.010, basis: "达峰后稳中有降（按 1.0%/年）" },
@@ -224,18 +491,18 @@
     };
   }
 
-  /* ---------- 4. 组合预测 ---------- */
-
-  function svgSign(v) { return v > 0 ? 1 : v < 0 ? -1 : 0; }
+  /* ---------- 5. 组合预测 ---------- */
 
   /**
    * @param {Array<{year:number,value:number}>} series 历史序列（升序，可含空洞）
-   * @param {Object} opts { untilYear, policy, options }
+   * @param {Object} opts { untilYear, policy, model, options }
    */
   function composeForecast(series, opts) {
     var options = Object.assign({}, DEFAULTS, (opts && opts.options) || {});
+    if (opts && opts.model) options.model = opts.model;
     var untilYear = (opts && opts.untilYear) || 2030;
     var policy = (opts && opts.policy) || null;
+    var model = MODELS[options.model] ? options.model : DEFAULTS.model;
 
     var clean = (series || [])
       .filter(function (p) { return p && p.value != null && isFinite(p.value) && p.value >= 0; })
@@ -243,7 +510,7 @@
     if (clean.length < 3) return null;
 
     var last = clean[clean.length - 1];
-    var window = clean.slice(Math.max(0, clean.length - options.windowYears));
+    var window = fitWindow(clean, options);
     var fit = theilSen(window);
     if (!fit) return null;
 
@@ -254,21 +521,31 @@
     var shrink = clamp(r2, 0.25, 1);
     var slope = slopeRaw * shrink;
 
-    // 统计曲线：从最后观测值出发，增量按 φ 阻尼衰减
-    var statPath = dampedPath(last.year, last.value, slope, untilYear, options.phi);
+    // 政策路径的终点可能晚于用户请求的 untilYear。为了让「预测到 2025」与
+    // 「预测到 2030」在重叠年份给出同一个值，统计路径与政策路径都先算到
+    // max(untilYear, 政策达峰年)，再裁到 untilYear；否则 1 步预测会因为
+    // 看不到达峰年而使用不同的峰值，重叠年份对不上。
+    var alreadyDeclining = slopeRaw <= 0;
+    var policyPeak = (policy && policy.available && policy.peakYear && !alreadyDeclining)
+      ? Math.max(policy.peakYear, last.year + 1)
+      : null;
+    var pathEndYear = Math.max(untilYear, policyPeak || untilYear);
+
+    var built = buildModelPath(clean, pathEndYear, model, options);
+    if (!built || !built.points.length) return null;
+    var statPath = built.points;
 
     // 政策曲线：达峰年沿用上升路径，达峰后按政策节奏下降。
     // 历史序列本身已在下降时不再叠加政策（否则会把预测往上抬），只做说明。
     var policyApplied = false, peakYear = null, policyPath = null, peakValue = null;
     var policyReason = "";
-    var alreadyDeclining = slopeRaw <= 0;
 
     if (!policy || !policy.available || !policy.peakYear) {
       policyReason = "未从政策原文中检出达峰年份，仅使用统计趋势";
     } else if (alreadyDeclining) {
       policyReason = "历史序列已过峰并下降，政策锚点与统计趋势一致，未额外调整";
     } else {
-      var py = Math.max(policy.peakYear, last.year + 1);
+      var py = policyPeak;
       var statAtPeak = statPath.find(function (p) { return p.year === py; });
       var levelAtPeak = statAtPeak ? statAtPeak.value : last.value;
       // 达峰平台不低于近 6 年历史峰值，避免"达峰"低于已有排放
@@ -278,7 +555,7 @@
 
       var rate = policy.declineRate || options.defaultDeclineRate;
       var path = [];
-      for (var y = last.year + 1; y <= untilYear; y++) {
+      for (var y = last.year + 1; y <= pathEndYear; y++) {
         var v;
         if (y <= py) {
           v = last.value + (peakValue - last.value) * ((y - last.year) / (py - last.year));
@@ -292,8 +569,8 @@
       policyApplied = true;
     }
 
-    // 融合：α 随步长增长，远期更信政策约束
-    var forecast = statPath.map(function (p) {
+    // 融合：α 随步长增长，远期更信政策约束；只输出 untilYear 及以前的年份
+    var forecast = statPath.filter(function (p) { return p.year <= untilYear; }).map(function (p) {
       var h = p.year - last.year;
       var alpha = policyApplied
         ? clamp(options.policyWeightBase + (h / options.policyWeightSpan) * (options.policyWeightMax - options.policyWeightBase), 0, options.policyWeightMax)
@@ -328,14 +605,17 @@
       historical: historical,
       forecast: forecast,
       stats: {
-        method: policyApplied ? "阻尼稳健趋势 + 政策锚定融合" : "阻尼稳健趋势",
+        method: policyApplied ? "多模型统计趋势 + 政策锚定融合" : "多模型统计趋势",
+        model: model,
+        modelLabel: MODELS[model].label,
+        modelNote: MODELS[model].note,
+        modelDetail: built.detail,
         windowStart: window[0].year,
         windowEnd: window[window.length - 1].year,
         slope: round(slope, 4),
+        slopeRaw: round(slopeRaw, 4),
         r2: round(r2, 4),
         sigma: round(sigma, 3),
-        slope: round(slope, 4),
-        slopeRaw: round(slopeRaw, 4),
         shrink: round(shrink, 3),
         lastYear: last.year,
         lastValue: round(last.value),
@@ -359,19 +639,17 @@
     };
   }
 
-  /* ---------- 5. 回测 ---------- */
+  /* ---------- 6. 回测与模型比较 ---------- */
 
   /** 旧模型：全窗口一元最小二乘线性外推（用于对比披露） */
   function linearBaseline(series, untilYear) {
-    var n = series.length;
-    var sX = 0, sY = 0, sXY = 0, sXX = 0;
-    series.forEach(function (p) { sX += p.year; sY += p.value; sXY += p.year * p.value; sXX += p.year * p.year; });
-    var denom = n * sXX - sX * sX;
-    if (Math.abs(denom) < 1e-12) return null;
-    var b = (n * sXY - sX * sY) / denom;
-    var a = (sY - b * sX) / n;
+    var points = series.map(function (p) { return { x: p.year, y: p.value }; });
+    var fit = leastSquares(points);
+    if (!fit) return null;
     var out = [];
-    for (var y = series[series.length - 1].year + 1; y <= untilYear; y++) out.push({ year: y, value: Math.max(0, a + b * y) });
+    for (var y = series[series.length - 1].year + 1; y <= untilYear; y++) {
+      out.push({ year: y, value: Math.max(0, fit.intercept + fit.slope * y) });
+    }
     return out;
   }
 
@@ -388,6 +666,7 @@
    */
   function backtest(series, opts) {
     var options = Object.assign({}, DEFAULTS, (opts && opts.options) || {});
+    if (opts && opts.model) options.model = opts.model;
     var holdout = (opts && opts.holdout) || 3;
     var clean = (series || []).filter(function (p) { return p && p.value != null && isFinite(p.value); })
       .sort(function (a, b) { return a.year - b.year; });
@@ -430,6 +709,128 @@
     };
   }
 
+  /**
+   * 多模型滚动回测（同一套留出年与提前期，保证可比）：
+   *  - 对每个起点 origin，用 ≤origin 的数据预测 origin+1…origin+maxHorizon；
+   *  - 另做一次「留出最后一年」的点预测，对应最新官方年份的样本外检验；
+   *  - 返回每个模型的 MAPE/MAE/RMSE/偏差与逐点明细，供页面自行汇总。
+   *
+   * @param {Array} series 完整序列
+   * @param {Object} opts { policy, origins, maxHorizon, holdoutYear, models, options }
+   */
+  function compareModels(series, opts) {
+    opts = opts || {};
+    var options = Object.assign({}, DEFAULTS, opts.options || {});
+    var clean = (series || [])
+      .filter(function (p) { return p && p.value != null && isFinite(p.value) && p.value >= 0; })
+      .sort(function (a, b) { return a.year - b.year; });
+    if (clean.length < 6) return null;
+
+    var lastYear = clean[clean.length - 1].year;
+    var firstYear = clean[0].year;
+    var holdoutYear = opts.holdoutYear || lastYear;
+    var maxHorizon = opts.maxHorizon || 3;
+    var modelIds = (opts.models || COMPARE_MODELS).filter(function (id) { return MODELS[id]; });
+
+    // 默认起点：最后 4 年之前，且保证至少 6 个训练点
+    var startOrigin = Math.max(firstYear + 5, lastYear - 4);
+    var origins = opts.origins || [];
+    if (!origins.length) {
+      for (var y = startOrigin; y < lastYear; y++) origins.push(y);
+    }
+
+    var acc = {};
+    modelIds.forEach(function (id) {
+      acc[id] = { apes1: [], apes3: [], signed: [], abs: [], sq: [], n1: 0, n3: 0, holdout: null };
+    });
+    var points = [];
+    var actualByYear = {};
+    clean.forEach(function (p) { actualByYear[p.year] = p.value; });
+
+    function valueAt(actuals, year) {
+      return actuals[year] == null ? null : actuals[year];
+    }
+
+    modelIds.forEach(function (id) {
+      origins.forEach(function (origin) {
+        var train = clean.filter(function (p) { return p.year <= origin; });
+        if (train.length < 5) return;
+        for (var h = 1; h <= maxHorizon; h++) {
+          var target = origin + h;
+          if (target > lastYear) break;
+          var actual = valueAt(actualByYear, target);
+          if (actual == null || actual <= 0) continue;
+          var fc = composeForecast(train, {
+            untilYear: target,
+            policy: opts.policy || null,
+            options: Object.assign({}, options, { model: id })
+          });
+          if (!fc || !fc.forecast.length) continue;
+          var pred = fc.forecast[fc.forecast.length - 1].value;
+          var ape = Math.abs(pred - actual) / actual * 100;
+          var a = acc[id];
+          a.apes3.push(ape);
+          a.signed.push(pred - actual);
+          a.abs.push(Math.abs(pred - actual));
+          a.sq.push(Math.pow(pred - actual, 2));
+          a.n3++;
+          if (h === 1) { a.apes1.push(ape); a.n1++; }
+          points.push({ model: id, origin: origin, year: target, horizon: h, actual: actual, predicted: pred, ape: ape });
+        }
+      });
+
+      // 最新一年的留出检验：只使用 holdoutYear 之前的数据
+      var trainHoldout = clean.filter(function (p) { return p.year < holdoutYear; });
+      var actualHoldout = valueAt(actualByYear, holdoutYear);
+      if (trainHoldout.length >= 5 && actualHoldout != null && actualHoldout > 0) {
+        var fcH = composeForecast(trainHoldout, {
+          untilYear: holdoutYear,
+          policy: opts.policy || null,
+          options: Object.assign({}, options, { model: id })
+        });
+        if (fcH && fcH.forecast.length) {
+          var predH = fcH.forecast[fcH.forecast.length - 1].value;
+          acc[id].holdout = {
+            year: holdoutYear,
+            actual: actualHoldout,
+            predicted: predH,
+            ape: Math.abs(predH - actualHoldout) / actualHoldout * 100
+          };
+        }
+      }
+    });
+
+    function metric(id) {
+      var a = acc[id];
+      var mape1 = a.apes1.length ? a.apes1.reduce(function (s, v) { return s + v; }, 0) / a.apes1.length : null;
+      var mape3 = a.apes3.length ? a.apes3.reduce(function (s, v) { return s + v; }, 0) / a.apes3.length : null;
+      var mae = a.abs.length ? a.abs.reduce(function (s, v) { return s + v; }, 0) / a.abs.length : null;
+      var rmse = a.sq.length ? Math.sqrt(a.sq.reduce(function (s, v) { return s + v; }, 0) / a.sq.length) : null;
+      var bias = a.signed.length ? a.signed.reduce(function (s, v) { return s + v; }, 0) / a.signed.length : null;
+      return {
+        id: id,
+        label: MODELS[id].label,
+        short: MODELS[id].short,
+        mape1: mape1 == null ? null : round(mape1, 3),
+        mape3: mape3 == null ? null : round(mape3, 3),
+        mae: mae == null ? null : round(mae, 2),
+        rmse: rmse == null ? null : round(rmse, 2),
+        bias: bias == null ? null : round(bias, 2),
+        n1: a.n1,
+        n3: a.n3,
+        holdout: a.holdout
+      };
+    }
+
+    return {
+      yearRange: [firstYear, lastYear],
+      origins: origins,
+      maxHorizon: maxHorizon,
+      models: modelIds.map(metric),
+      points: points
+    };
+  }
+
   function round(v, digits) {
     if (v == null || !isFinite(v)) return v == null ? null : 0;
     var f = Math.pow(10, digits == null ? 4 : digits);
@@ -438,7 +839,10 @@
 
   return {
     DEFAULTS: DEFAULTS,
+    MODELS: MODELS,
+    COMPARE_MODELS: COMPARE_MODELS,
     theilSen: theilSen,
+    leastSquares: leastSquares,
     rSquared: rSquared,
     residualSigma: residualSigma,
     dampedPath: dampedPath,
@@ -447,6 +851,7 @@
     composeForecast: composeForecast,
     linearBaseline: linearBaseline,
     backtest: backtest,
+    compareModels: compareModels,
     median: median,
     round: round
   };

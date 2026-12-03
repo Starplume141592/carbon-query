@@ -1,0 +1,63 @@
+name: Public site health
+
+on:
+  schedule:
+    # 每天 03:17 UTC（北京时间 11:17）检查公开站点
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout (for scripts/check.mjs)
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Fetch public site and data
+        env:
+          SITE_URL: ${{ vars.SITE_URL || 'https://starplume141592.github.io/carbon-query' }}
+        run: |
+          set -euo pipefail
+          SITE="${SITE_URL%/}"
+          STAMP="$(date +%s)"
+
+          echo "site: $SITE"
+          curl -fsS --retry 3 --retry-delay 5 "$SITE/?health=$STAMP" -o /tmp/index.html
+          grep -q "省级分部门碳排放与能源查询" /tmp/index.html
+          grep -q "模型与校验" /tmp/index.html
+          echo "index ok"
+
+          curl -fsS --retry 3 --retry-delay 5 "$SITE/data/build.json?health=$STAMP" -o /tmp/build.json
+          node -e "
+            const b=require('/tmp/build.json');
+            if (!b.buildId) { console.error('missing buildId'); process.exit(1); }
+            console.log('build', b.buildId, b.builtAt);
+          "
+
+          curl -fsS --retry 3 --retry-delay 5 "$SITE/data/carbon-inventory.json?health=$STAMP" -o /tmp/carbon.json
+          node -e "
+            const c=require('/tmp/carbon.json');
+            const years=c.meta && c.meta.years;
+            if (!Array.isArray(years) || years.length < 13) { console.error('carbon years missing'); process.exit(1); }
+            if (years[years.length-1] < 2022) { console.error('carbon data too old', years.at(-1)); process.exit(1); }
+            console.log('carbon', years[0], '-', years[years.length-1], 'records', Object.keys(c.byYear||{}).length);
+          "
+
+          curl -fsS --retry 3 --retry-delay 5 "$SITE/data/policies.json?health=$STAMP" -o /tmp/policies.json
+          node -e "
+            const p=require('/tmp/policies.json');
+            if (!p.meta || !p.meta.totalDocs || p.meta.totalDocs < 30) { console.error('policies missing'); process.exit(1); }
+            console.log('policies', p.meta.totalDocs);
+          "
+
+          curl -fsS --retry 3 --retry-delay 5 "$SITE/sitemap.xml" -o /tmp/sitemap.xml
+          grep -q "<urlset" /tmp/sitemap.xml
+          echo "all public checks passed"
